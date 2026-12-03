@@ -1,0 +1,14 @@
+{
+  "name": "lifeflow-discord-error-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lightweight REST Discord bot to deduplicate LifeFlow error embeds on Render.",
+  "main": "index.js",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test"
+  }
+}
