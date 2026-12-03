@@ -3,7 +3,9 @@ const assert = require('node:assert/strict');
 const {
   extractErrorSignature,
   findDuplicateMessageIds,
+  parseChannelIds,
   cleanChannel,
+  cleanChannels,
   createBotServer,
 } = require('./index');
 
@@ -95,7 +97,7 @@ test('createBotServer enforces cooldown lock on /wake', async () => {
 
   const server = createBotServer({
     token: 'test-token',
-    channelId: 'chan-1',
+    channelIds: 'chan-1,chan-2',
     cooldownMs: 10_000,
     delayMs: 0,
     fetchImpl: mockFetch,
@@ -134,5 +136,31 @@ test('createBotServer enforces cooldown lock on /wake', async () => {
 
   // Wait a tick for async cleanup to finish
   await new Promise((r) => setTimeout(r, 20));
-  assert.equal(fetchCount, 1);
+  assert.equal(fetchCount, 2);
+});
+
+test('parseChannelIds and cleanChannels process multiple comma-separated channels', async () => {
+  assert.deepEqual(parseChannelIds(' 111 , 222 ,, '), ['111', '222']);
+
+  const visitedUrls = [];
+  const mockFetch = async (url) => {
+    visitedUrls.push(url);
+    return {
+      ok: true,
+      status: 200,
+      json: async () => [],
+    };
+  };
+
+  const stats = await cleanChannels({
+    token: 'test-token',
+    channelIds: '111,222',
+    fetchImpl: mockFetch,
+    delayMs: 0,
+  });
+
+  assert.equal(stats.channels, 2);
+  assert.equal(visitedUrls.length, 2);
+  assert.match(visitedUrls[0], /\/channels\/111\/messages/);
+  assert.match(visitedUrls[1], /\/channels\/222\/messages/);
 });

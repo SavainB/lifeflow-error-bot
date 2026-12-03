@@ -151,11 +151,57 @@ async function cleanChannel({
 }
 
 /**
+ * Parse a comma-separated list of Discord channel IDs.
+ */
+function parseChannelIds(rawIds) {
+  if (Array.isArray(rawIds)) {
+    return rawIds.map((id) => String(id).trim()).filter(Boolean);
+  }
+  return String(rawIds || '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+}
+
+/**
+ * Fetch the latest 100 messages from one or more error channels and delete duplicate embeds.
+ */
+async function cleanChannels({
+  token,
+  channelIds,
+  fetchImpl = fetch,
+  delayMs = DEFAULT_DELETE_DELAY_MS,
+}) {
+  const ids = parseChannelIds(channelIds);
+  if (!token || ids.length === 0) {
+    throw new Error('Missing DISCORD_BOT_TOKEN or DISCORD_CHANNEL_IDS / DISCORD_CHANNEL_ID');
+  }
+
+  let totalScanned = 0;
+  let totalDuplicatesFound = 0;
+  let totalDeleted = 0;
+
+  for (const channelId of ids) {
+    const stats = await cleanChannel({ token, channelId, fetchImpl, delayMs });
+    totalScanned += stats.scanned;
+    totalDuplicatesFound += stats.duplicatesFound;
+    totalDeleted += stats.deleted;
+  }
+
+  return {
+    channels: ids.length,
+    scanned: totalScanned,
+    duplicatesFound: totalDuplicatesFound,
+    deleted: totalDeleted,
+  };
+}
+
+/**
  * Create the HTTP server with /health and /wake endpoints protected by a cooldown lock.
  */
 function createBotServer({
   token = process.env.DISCORD_BOT_TOKEN,
-  channelId = process.env.DISCORD_CHANNEL_ID,
+  channelIds = process.env.DISCORD_CHANNEL_IDS || process.env.DISCORD_CHANNEL_ID,
   cooldownMs = DEFAULT_COOLDOWN_MS,
   delayMs = DEFAULT_DELETE_DELAY_MS,
   fetchImpl = fetch,
@@ -173,10 +219,10 @@ function createBotServer({
     isCleaning = true;
     lastRunAt = now;
 
-    cleanChannel({ token, channelId, fetchImpl, delayMs })
+    cleanChannels({ token, channelIds, fetchImpl, delayMs })
       .then((stats) => {
         console.log(
-          `[ErrorBot] Cleaned channel: scanned=${stats.scanned}, deleted=${stats.deleted}`
+          `[ErrorBot] Cleaned ${stats.channels} channel(s): scanned=${stats.scanned}, deleted=${stats.deleted}`
         );
       })
       .catch((err) => {
@@ -223,6 +269,8 @@ if (require.main === module) {
 module.exports = {
   extractErrorSignature,
   findDuplicateMessageIds,
+  parseChannelIds,
   cleanChannel,
+  cleanChannels,
   createBotServer,
 };
