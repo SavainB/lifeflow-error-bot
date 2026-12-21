@@ -2,6 +2,8 @@ const http = require('node:http');
 
 const DISCORD_API_BASE = 'https://discord.com/api/v10';
 const LIFEFLOW_FOOTER_PREFIX = 'LifeFlow ErrorTracking';
+const REPORT_FOOTER_PREFIX = 'LifeFlow ErrorBot • Rapport';
+const REPORT_BATCH_SIZE = 10;
 const DEFAULT_COOLDOWN_MS = 10_000;
 const DEFAULT_DELETE_DELAY_MS = 350;
 
@@ -13,10 +15,33 @@ function sleep(ms) {
 }
 
 /**
- * Extract a deterministic signature from a LifeFlow ErrorTracking Discord message.
- * Returns null for any message that is not a LifeFlow ErrorTracking embed.
+ * Parse a semantic version string (e.g. "`v1.3.7`", "v1.3.7", "1.4.0") into components.
  */
-function extractErrorSignature(message) {
+function parseVersion(raw) {
+  if (!raw) return null;
+  const match = String(raw).match(/(\d+)\.(\d+)\.(\d+)/);
+  if (!match) return null;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  const patch = Number(match[3]);
+  if ([major, minor, patch].some((n) => Number.isNaN(n))) return null;
+  return { major, minor, patch, label: `${major}.${minor}.${patch}` };
+}
+
+/**
+ * Convert a parsed version to a comparable numeric score for N - 2 comparisons
+ * (e.g. 1.3.7 -> 137, 1.4.0 -> 140 so 1.4.0 - 2 = 1.3.8).
+ */
+function versionToScore(parsed) {
+  if (!parsed) return null;
+  return parsed.major * 100 + parsed.minor * 10 + parsed.patch;
+}
+
+/**
+ * Extract structured info from a LifeFlow ErrorTracking Discord message.
+ * Returns null for human messages, report embeds, or any non-LifeFlow message.
+ */
+function extractErrorInfo(message) {
   const embed = message && Array.isArray(message.embeds) ? message.embeds[0] : null;
   if (!embed || !embed.footer || typeof embed.footer.text !== 'string') {
     return null;
@@ -29,31 +54,37 @@ function extractErrorSignature(message) {
   const fields = Array.isArray(embed.fields) ? embed.fields : [];
   const contextField = fields.find((f) => f && f.name === 'Contexte / Source');
   const messageField = fields.find((f) => f && f.name === "Message de l'erreur");
+  const versionField = fields.find((f) => f && f.name === "Version de l'app");
 
-  if (!contextField || !messageField) {
-    return null;
-  }
+  const cleanContext = contextField ? String(contextField.value || '').trim() : '';
+  const cleanMessage = messageField ? String(messageField.value || '').trim() : '';
+  const parsedVersion = versionField ? parseVersion(versionField.value) : null;
 
-  const cleanContext = String(contextField.value || '').trim();
-  const cleanMessage = String(messageField.value || '').trim();
-  if (!cleanContext || !cleanMessage) {
-    return null;
-  }
+  const signature =
+    cleanContext && cleanMessage ? `${cleanContext}::${cleanMessage}` : null;
 
-  return `${cleanContext}::${cleanMessage}`;
+  return {
+    signature,
+    context: cleanContext.replace(/`/g, '') || 'General',
+    errorMessage: cleanMessage || 'Message inconnu',
+    version: parsedVersion,
+  };
 }
 
 /**
- * Given a list of Discord messages, keeps the oldest occurrence per signature
- * and returns the IDs of all newer duplicate messages to delete.
+ * Extract a deterministic signature from a LifeFlow ErrorTracking Discord message.
+ * Returns null for any message that is not a LifeFlow ErrorTracking embed.
  */
-function findDuplicateMessageIds(messages) {
-  if (!Array.isArray(messages) || messages.length === 0) {
-    return [];
-  }
+function extractErrorSignature(message) {
+  const info = extractErrorInfo(message);
+  return info ? info.signature : null;
+}
 
-  // Sort oldest-first using Discord snowflake IDs (or timestamp fallback).
-  const sorted = [...messages].sort((a, b) => {
+/**
+ * Sort Discord messages oldest-first using snowflake IDs (or timestamp fallback).
+ */
+function sortMessagesOldestFirst(messages) {
+  return [...messages].sort((a, b) => {
     try {
       const diff = BigInt(a.id) - BigInt(b.id);
       return diff < 0n ? -1 : diff > 0n ? 1 : 0;
@@ -61,24 +92,151 @@ function findDuplicateMessageIds(messages) {
       return new Date(a.timestamp || 0).getTime() - new Date(b.timestamp || 0).getTime();
     }
   });
+}
 
-  const seenSignatures = new Set();
-  const duplicateIds = [];
+/**
+ * Given a list of Discord messages, identifies:
+ * - outdated LifeFlow ErrorTracking embeds (version <= N - 2)
+ * - duplicate LifeFlow ErrorTracking embeds (keeps the oldest occurrence per signature)
+ */
+function findDeletableMessages(messages, { currentVersion } = {}) {
+  if (!Array.isArray(messages) || messages.length === 0) {
+    return { duplicateIds: [], outdatedIds: [], itemsToDelete: [] };
+  }
 
-  for (const msg of sorted) {
-    const signature = extractErrorSignature(msg);
-    if (!signature) {
-      continue;
-    }
+  const sorted = sortMessagesOldestFirst(messages);
 
-    if (seenSignatures.has(signature)) {
-      duplicateIds.push(msg.id);
-    } else {
-      seenSignatures.add(signature);
+  let targetScore = null;
+  if (currentVersion) {
+    targetScore = versionToScore(parseVersion(currentVersion));
+  } else {
+    for (const msg of sorted) {
+      const info = extractErrorInfo(msg);
+      const score = info && info.version ? versionToScore(info.version) : null;
+      if (score !== null && (targetScore === null || score > targetScore)) {
+        targetScore = score;
+      }
     }
   }
 
-  return duplicateIds;
+  const minAllowedScore = targetScore !== null ? targetScore - 1 : null;
+  const seenSignatures = new Set();
+  const duplicateIds = [];
+  const outdatedIds = [];
+  const itemsToDelete = [];
+
+  for (const msg of sorted) {
+    const info = extractErrorInfo(msg);
+    if (!info) {
+      continue;
+    }
+
+    const msgScore = info.version ? versionToScore(info.version) : null;
+    if (minAllowedScore !== null && msgScore !== null && msgScore < minAllowedScore) {
+      outdatedIds.push(msg.id);
+      itemsToDelete.push({
+        id: msg.id,
+        reason: 'version <= N-2',
+        version: info.version ? info.version.label : '?',
+        context: info.context,
+        errorMessage: info.errorMessage,
+      });
+      continue;
+    }
+
+    if (!info.signature) {
+      continue;
+    }
+
+    if (seenSignatures.has(info.signature)) {
+      duplicateIds.push(msg.id);
+      itemsToDelete.push({
+        id: msg.id,
+        reason: 'doublon',
+        version: info.version ? info.version.label : '?',
+        context: info.context,
+        errorMessage: info.errorMessage,
+      });
+    } else {
+      seenSignatures.add(info.signature);
+    }
+  }
+
+  return { duplicateIds, outdatedIds, itemsToDelete };
+}
+
+/**
+ * Backward-compatible helper returning only duplicate message IDs.
+ */
+function findDuplicateMessageIds(messages) {
+  return findDeletableMessages(messages).duplicateIds;
+}
+
+/**
+ * Format a single deleted error item as a compact one-line summary for Discord reports.
+ */
+function formatDeletedLine(item) {
+  const cleanMsg = String(item.errorMessage || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120);
+  const cleanCtx = String(item.context || 'General').slice(0, 30);
+  const versionLabel = item.version && item.version !== '?' ? `v${item.version}` : 'v?';
+  return `[${item.reason} | ${versionLabel} | ${cleanCtx}] ${cleanMsg}`;
+}
+
+/**
+ * Find the most recent active (not yet 10/10) report message posted by this bot.
+ */
+function findActiveReportMessage(messages) {
+  if (!Array.isArray(messages)) return null;
+  const sortedNewestFirst = [...sortMessagesOldestFirst(messages)].reverse();
+
+  for (const msg of sortedNewestFirst) {
+    const embed = msg && Array.isArray(msg.embeds) ? msg.embeds[0] : null;
+    if (!embed || !embed.footer || typeof embed.footer.text !== 'string') {
+      continue;
+    }
+    if (!embed.footer.text.startsWith(REPORT_FOOTER_PREFIX)) {
+      continue;
+    }
+
+    const lines = String(embed.description || '')
+      .split('\n')
+      .map((line) => line.replace(/^\d+\.\s*/, '').trim())
+      .filter(Boolean);
+
+    if (lines.length < REPORT_BATCH_SIZE) {
+      return { id: msg.id, lines };
+    }
+    return null;
+  }
+
+  return null;
+}
+
+/**
+ * Build a Discord report embed for a batch of up to 10 deleted error lines.
+ */
+function buildReportEmbed(lines) {
+  const count = lines.length;
+  const isComplete = count >= REPORT_BATCH_SIZE;
+  const description = lines
+    .map((line, index) => `${index + 1}. ${line}`)
+    .join('\n')
+    .slice(0, 4000);
+
+  return {
+    title: isComplete
+      ? `🧹 Rapport de nettoyage (${count}/${REPORT_BATCH_SIZE} — Complet)`
+      : `🧹 Rapport de nettoyage (${count}/${REPORT_BATCH_SIZE} — En cours)`,
+    color: isComplete ? 0x2ecc71 : 0x3498db,
+    description,
+    timestamp: new Date().toISOString(),
+    footer: {
+      text: `${REPORT_FOOTER_PREFIX} (${count}/${REPORT_BATCH_SIZE})`,
+    },
+  };
 }
 
 /**
@@ -105,11 +263,87 @@ async function discordRequest(url, options, fetchImpl = fetch) {
 }
 
 /**
- * Fetch the latest 100 messages from the error channel and delete duplicate embeds.
+ * Append deleted error summaries into Discord report messages (up to 10 items per message),
+ * editing the latest incomplete report message via PATCH or creating a new one via POST.
+ */
+async function upsertReportMessages({
+  token,
+  reportChannelId,
+  existingMessages,
+  deletedItems,
+  fetchImpl = fetch,
+}) {
+  if (!deletedItems || deletedItems.length === 0) {
+    return 0;
+  }
+
+  const headers = {
+    Authorization: `Bot ${token}`,
+    'Content-Type': 'application/json',
+  };
+
+  let messagesForReport = existingMessages;
+  if (!Array.isArray(messagesForReport)) {
+    const listUrl = `${DISCORD_API_BASE}/channels/${reportChannelId}/messages?limit=25`;
+    const listRes = await discordRequest(listUrl, { method: 'GET', headers: { Authorization: `Bot ${token}` } }, fetchImpl);
+    messagesForReport = listRes.ok ? await listRes.json() : [];
+  }
+
+  const newLines = deletedItems.map(formatDeletedLine);
+  let cursor = 0;
+  let updates = 0;
+
+  const activeReport = findActiveReportMessage(messagesForReport);
+  if (activeReport) {
+    const spaceLeft = REPORT_BATCH_SIZE - activeReport.lines.length;
+    const slice = newLines.slice(0, spaceLeft);
+    cursor += slice.length;
+    const mergedLines = [...activeReport.lines, ...slice];
+    const patchUrl = `${DISCORD_API_BASE}/channels/${reportChannelId}/messages/${activeReport.id}`;
+    const patchRes = await discordRequest(
+      patchUrl,
+      {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ embeds: [buildReportEmbed(mergedLines)] }),
+      },
+      fetchImpl
+    );
+    if (patchRes.ok) {
+      updates += 1;
+    }
+  }
+
+  while (cursor < newLines.length) {
+    const chunk = newLines.slice(cursor, cursor + REPORT_BATCH_SIZE);
+    cursor += chunk.length;
+    const postUrl = `${DISCORD_API_BASE}/channels/${reportChannelId}/messages`;
+    const postRes = await discordRequest(
+      postUrl,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ embeds: [buildReportEmbed(chunk)] }),
+      },
+      fetchImpl
+    );
+    if (postRes.ok) {
+      updates += 1;
+    }
+  }
+
+  return updates;
+}
+
+/**
+ * Fetch the latest 100 messages from the error channel, delete duplicates & outdated versions,
+ * and persist a summary in Discord report messages (10 items per message).
  */
 async function cleanChannel({
   token,
   channelId,
+  reportChannelId,
+  currentVersion,
   fetchImpl = fetch,
   delayMs = DEFAULT_DELETE_DELAY_MS,
 }) {
@@ -129,24 +363,37 @@ async function cleanChannel({
   }
 
   const messages = await listRes.json();
-  const duplicateIds = findDuplicateMessageIds(messages);
+  const { duplicateIds, outdatedIds, itemsToDelete } = findDeletableMessages(messages, {
+    currentVersion,
+  });
 
-  let deletedCount = 0;
-  for (const messageId of duplicateIds) {
-    const deleteUrl = `${DISCORD_API_BASE}/channels/${channelId}/messages/${messageId}`;
+  const actuallyDeleted = [];
+  for (const item of itemsToDelete) {
+    const deleteUrl = `${DISCORD_API_BASE}/channels/${channelId}/messages/${item.id}`;
     const deleteRes = await discordRequest(deleteUrl, { method: 'DELETE', headers }, fetchImpl);
     if (deleteRes.ok || deleteRes.status === 404) {
-      deletedCount += 1;
+      actuallyDeleted.push(item);
     }
     if (delayMs > 0) {
       await sleep(delayMs);
     }
   }
 
+  const targetReportChannel = reportChannelId || channelId;
+  const reportUpdates = await upsertReportMessages({
+    token,
+    reportChannelId: targetReportChannel,
+    existingMessages: targetReportChannel === channelId ? messages : null,
+    deletedItems: actuallyDeleted,
+    fetchImpl,
+  });
+
   return {
     scanned: Array.isArray(messages) ? messages.length : 0,
     duplicatesFound: duplicateIds.length,
-    deleted: deletedCount,
+    outdatedFound: outdatedIds.length,
+    deleted: actuallyDeleted.length,
+    reportUpdates,
   };
 }
 
@@ -164,11 +411,13 @@ function parseChannelIds(rawIds) {
 }
 
 /**
- * Fetch the latest 100 messages from one or more error channels and delete duplicate embeds.
+ * Fetch the latest 100 messages from one or more error channels and clean them.
  */
 async function cleanChannels({
   token,
   channelIds,
+  reportChannelId,
+  currentVersion,
   fetchImpl = fetch,
   delayMs = DEFAULT_DELETE_DELAY_MS,
 }) {
@@ -179,20 +428,33 @@ async function cleanChannels({
 
   let totalScanned = 0;
   let totalDuplicatesFound = 0;
+  let totalOutdatedFound = 0;
   let totalDeleted = 0;
+  let totalReportUpdates = 0;
 
   for (const channelId of ids) {
-    const stats = await cleanChannel({ token, channelId, fetchImpl, delayMs });
+    const stats = await cleanChannel({
+      token,
+      channelId,
+      reportChannelId,
+      currentVersion,
+      fetchImpl,
+      delayMs,
+    });
     totalScanned += stats.scanned;
     totalDuplicatesFound += stats.duplicatesFound;
+    totalOutdatedFound += stats.outdatedFound;
     totalDeleted += stats.deleted;
+    totalReportUpdates += stats.reportUpdates;
   }
 
   return {
     channels: ids.length,
     scanned: totalScanned,
     duplicatesFound: totalDuplicatesFound,
+    outdatedFound: totalOutdatedFound,
     deleted: totalDeleted,
+    reportUpdates: totalReportUpdates,
   };
 }
 
@@ -202,6 +464,8 @@ async function cleanChannels({
 function createBotServer({
   token = process.env.DISCORD_BOT_TOKEN,
   channelIds = process.env.DISCORD_CHANNEL_IDS || process.env.DISCORD_CHANNEL_ID,
+  reportChannelId = process.env.DISCORD_REPORT_CHANNEL_ID,
+  currentVersion = process.env.CURRENT_APP_VERSION,
   cooldownMs = DEFAULT_COOLDOWN_MS,
   delayMs = DEFAULT_DELETE_DELAY_MS,
   fetchImpl = fetch,
@@ -209,45 +473,95 @@ function createBotServer({
 } = {}) {
   let isCleaning = false;
   let lastRunAt = 0;
+  let lastRun = null;
 
-  const triggerCleanup = () => {
+  const runCleanup = () => {
     const now = nowImpl();
     if (isCleaning || now - lastRunAt < cooldownMs) {
-      return false;
+      return { started: false, promise: null };
     }
 
     isCleaning = true;
     lastRunAt = now;
 
-    cleanChannels({ token, channelIds, fetchImpl, delayMs })
+    const promise = cleanChannels({
+      token,
+      channelIds,
+      reportChannelId,
+      currentVersion,
+      fetchImpl,
+      delayMs,
+    })
       .then((stats) => {
+        lastRun = {
+          at: new Date(now).toISOString(),
+          status: 'ok',
+          stats,
+          error: null,
+        };
         console.log(
-          `[ErrorBot] Cleaned ${stats.channels} channel(s): scanned=${stats.scanned}, deleted=${stats.deleted}`
+          `[ErrorBot] Cleaned ${stats.channels} channel(s): scanned=${stats.scanned}, deleted=${stats.deleted} (dup=${stats.duplicatesFound}, outdated=${stats.outdatedFound})`
         );
+        return { ok: true, stats };
       })
       .catch((err) => {
+        lastRun = {
+          at: new Date(now).toISOString(),
+          status: 'error',
+          stats: null,
+          error: err.message,
+        };
         console.error('[ErrorBot] Cleanup failed:', err.message);
+        return { ok: false, error: err.message };
       })
       .finally(() => {
         isCleaning = false;
       });
 
-    return true;
+    return { started: true, promise };
   };
 
   const server = http.createServer((req, res) => {
-    const pathname = (req.url || '/').split('?')[0];
+    const urlObj = new URL(req.url || '/', 'http://localhost');
+    const pathname = urlObj.pathname;
 
     if (pathname === '/health') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ status: 'ok' }));
+      res.end(
+        JSON.stringify({
+          status: 'ok',
+          config: {
+            hasToken: Boolean(token),
+            channelsCount: parseChannelIds(channelIds).length,
+            currentVersion: currentVersion || 'auto',
+            reportChannelId: reportChannelId || 'same',
+          },
+          lastRun,
+        })
+      );
       return;
     }
 
     if (pathname === '/wake') {
-      const started = triggerCleanup();
-      res.writeHead(202, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ status: started ? 'cleaning_started' : 'skipped_cooldown' }));
+      const isSync = urlObj.searchParams.get('sync') === '1';
+      const { started, promise } = runCleanup();
+
+      if (!isSync || !started || !promise) {
+        res.writeHead(202, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ status: started ? 'cleaning_started' : 'skipped_cooldown' }));
+        return;
+      }
+
+      promise.then((result) => {
+        res.writeHead(result.ok ? 200 : 500, { 'Content-Type': 'application/json' });
+        res.end(
+          JSON.stringify(
+            result.ok
+              ? { status: 'cleaned', stats: result.stats }
+              : { status: 'error', error: result.error }
+          )
+        );
+      });
       return;
     }
 
@@ -267,8 +581,16 @@ if (require.main === module) {
 }
 
 module.exports = {
+  parseVersion,
+  versionToScore,
+  extractErrorInfo,
   extractErrorSignature,
+  findDeletableMessages,
   findDuplicateMessageIds,
+  formatDeletedLine,
+  findActiveReportMessage,
+  buildReportEmbed,
+  upsertReportMessages,
   parseChannelIds,
   cleanChannel,
   cleanChannels,
