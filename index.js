@@ -1,4 +1,18 @@
 const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const {
+  SESSION_COOKIE_NAME,
+  verifyPassword,
+  isAuthConfigured,
+  createSessionToken,
+  verifySessionToken,
+  parseCookies,
+  buildSessionCookie,
+  readJsonBody,
+} = require('./auth');
+const { createDashboardManager } = require('./dashboardService');
 
 const DISCORD_API_BASE = 'https://discord.com/api/v10';
 const LIFEFLOW_FOOTER_PREFIX = 'LifeFlow ErrorTracking';
@@ -461,11 +475,24 @@ async function cleanChannels({
 /**
  * Create the HTTP server with /health and /wake endpoints protected by a cooldown lock.
  */
+function sendJson(res, status, data, extraHeaders = {}) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    ...extraHeaders,
+  });
+  res.end(JSON.stringify(data));
+}
+
 function createBotServer({
   token = process.env.DISCORD_BOT_TOKEN,
   channelIds = process.env.DISCORD_CHANNEL_IDS || process.env.DISCORD_CHANNEL_ID,
+  feedbackChannelId = process.env.DISCORD_FEEDBACK_CHANNEL_ID,
   reportChannelId = process.env.DISCORD_REPORT_CHANNEL_ID,
   currentVersion = process.env.CURRENT_APP_VERSION,
+  dashboardPassword = process.env.DASHBOARD_PASSWORD,
+  dashboardPasswordHash = process.env.DASHBOARD_PASSWORD_HASH,
+  sessionSecret = process.env.DASHBOARD_SESSION_SECRET,
   cooldownMs = DEFAULT_COOLDOWN_MS,
   delayMs = DEFAULT_DELETE_DELAY_MS,
   fetchImpl = fetch,
@@ -474,6 +501,39 @@ function createBotServer({
   let isCleaning = false;
   let lastRunAt = 0;
   let lastRun = null;
+
+  const authCreds = { password: dashboardPassword, passwordHash: dashboardPasswordHash };
+  const effectiveSecret =
+    sessionSecret || dashboardPassword || dashboardPasswordHash || crypto.randomBytes(32).toString('hex');
+
+  const dashboard = createDashboardManager({
+    token,
+    channelIds: parseChannelIds(channelIds),
+    feedbackChannelId,
+    discordRequest,
+    fetchImpl,
+  });
+
+  const isRequestAuthenticated = (req) => {
+    const cookies = parseCookies(req.headers?.cookie);
+    const tokenVal = cookies[SESSION_COOKIE_NAME];
+    return verifySessionToken(tokenVal, effectiveSecret, { now: nowImpl() });
+  };
+
+  const requireAuth = (req, res) => {
+    if (!isAuthConfigured(authCreds)) {
+      sendJson(res, 503, {
+        error: 'DASHBOARD_PASSWORD non configuré sur le serveur Render.',
+        code: 'AUTH_NOT_CONFIGURED',
+      });
+      return false;
+    }
+    if (!isRequestAuthenticated(req)) {
+      sendJson(res, 401, { error: 'Authentification requise', code: 'UNAUTHORIZED' });
+      return false;
+    }
+    return true;
+  };
 
   const runCleanup = () => {
     const now = nowImpl();
@@ -521,24 +581,23 @@ function createBotServer({
     return { started: true, promise };
   };
 
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     const urlObj = new URL(req.url || '/', 'http://localhost');
     const pathname = urlObj.pathname;
+    const method = (req.method || 'GET').toUpperCase();
 
     if (pathname === '/health') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(
-        JSON.stringify({
-          status: 'ok',
-          config: {
-            hasToken: Boolean(token),
-            channelsCount: parseChannelIds(channelIds).length,
-            currentVersion: currentVersion || 'auto',
-            reportChannelId: reportChannelId || 'same',
-          },
-          lastRun,
-        })
-      );
+      sendJson(res, 200, {
+        status: 'ok',
+        config: {
+          hasToken: Boolean(token),
+          channelsCount: dashboard.configuredIds.length,
+          currentVersion: currentVersion || 'auto',
+          reportChannelId: reportChannelId || 'same',
+          dashboardAuthConfigured: isAuthConfigured(authCreds),
+        },
+        lastRun,
+      });
       return;
     }
 
@@ -547,26 +606,155 @@ function createBotServer({
       const { started, promise } = runCleanup();
 
       if (!isSync || !started || !promise) {
-        res.writeHead(202, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ status: started ? 'cleaning_started' : 'skipped_cooldown' }));
+        sendJson(res, 202, { status: started ? 'cleaning_started' : 'skipped_cooldown' });
         return;
       }
 
       promise.then((result) => {
-        res.writeHead(result.ok ? 200 : 500, { 'Content-Type': 'application/json' });
-        res.end(
-          JSON.stringify(
-            result.ok
-              ? { status: 'cleaned', stats: result.stats }
-              : { status: 'error', error: result.error }
-          )
+        sendJson(
+          res,
+          result.ok ? 200 : 500,
+          result.ok ? { status: 'cleaned', stats: result.stats } : { status: 'error', error: result.error }
         );
       });
       return;
     }
 
-    res.writeHead(404, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'Not found' }));
+    if (method === 'GET' && (pathname === '/' || pathname === '/dashboard')) {
+      const htmlPath = path.join(__dirname, 'dashboard.html');
+      fs.readFile(htmlPath, 'utf8', (err, html) => {
+        if (err) {
+          sendJson(res, 500, { error: 'Dashboard UI introuvable' });
+          return;
+        }
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
+        res.end(html);
+      });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/login') {
+      if (!isAuthConfigured(authCreds)) {
+        sendJson(res, 503, { error: 'DASHBOARD_PASSWORD non configuré sur le serveur Render.' });
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        if (!verifyPassword(body.password, authCreds)) {
+          sendJson(res, 401, { error: 'Mot de passe incorrect' });
+          return;
+        }
+        const sessionToken = createSessionToken(effectiveSecret, { now: nowImpl() });
+        const isHttps = req.headers['x-forwarded-proto'] === 'https';
+        sendJson(
+          res,
+          200,
+          { ok: true },
+          { 'Set-Cookie': buildSessionCookie(sessionToken, { isHttps }) }
+        );
+      } catch (err) {
+        sendJson(res, 400, { error: err.message });
+      }
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/logout') {
+      const isHttps = req.headers['x-forwarded-proto'] === 'https';
+      sendJson(
+        res,
+        200,
+        { ok: true },
+        { 'Set-Cookie': buildSessionCookie('', { isHttps, maxAgeSec: 0 }) }
+      );
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/channels') {
+      if (!requireAuth(req, res)) return;
+      try {
+        const channels = await dashboard.ensureChannelMetadata();
+        const defaultCh = channels.find((c) => c.isDefault) || channels[0] || null;
+        sendJson(res, 200, {
+          channels,
+          defaultChannelId: defaultCh ? defaultCh.id : null,
+        });
+      } catch (err) {
+        sendJson(res, 500, { error: err.message });
+      }
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/messages') {
+      if (!requireAuth(req, res)) return;
+      try {
+        const channels = await dashboard.ensureChannelMetadata();
+        const defaultCh = channels.find((c) => c.isDefault) || channels[0] || null;
+        const requestedId = urlObj.searchParams.get('channelId') || (defaultCh && defaultCh.id);
+        if (!requestedId) {
+          sendJson(res, 400, { error: 'Aucun salon Discord configuré' });
+          return;
+        }
+        const data = await dashboard.fetchChannelMessages(requestedId, { forceRefresh: false });
+        sendJson(res, 200, data);
+      } catch (err) {
+        sendJson(res, err.status || 500, { error: err.message });
+      }
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/refresh') {
+      if (!requireAuth(req, res)) return;
+      try {
+        const body = await readJsonBody(req);
+        const channels = await dashboard.ensureChannelMetadata();
+        const defaultCh = channels.find((c) => c.isDefault) || channels[0] || null;
+        const requestedId =
+          body.channelId || urlObj.searchParams.get('channelId') || (defaultCh && defaultCh.id);
+        if (!requestedId) {
+          sendJson(res, 400, { error: 'Aucun salon Discord configuré' });
+          return;
+        }
+        const data = await dashboard.fetchChannelMessages(requestedId, { forceRefresh: true });
+        sendJson(res, 200, data);
+      } catch (err) {
+        sendJson(res, err.status || 500, { error: err.message });
+      }
+      return;
+    }
+
+    if (method === 'DELETE' && pathname.startsWith('/api/messages/')) {
+      if (!requireAuth(req, res)) return;
+      const parts = pathname.slice('/api/messages/'.length).split('/').filter(Boolean);
+      if (parts.length !== 2) {
+        sendJson(res, 400, { error: 'Format attendu : /api/messages/:channelId/:messageId' });
+        return;
+      }
+      const [targetChannelId, targetMessageId] = parts.map(decodeURIComponent);
+      try {
+        const result = await dashboard.deleteMessage(targetChannelId, targetMessageId);
+        sendJson(res, result.ok ? 200 : result.status || 500, result);
+      } catch (err) {
+        sendJson(res, 500, { ok: false, error: err.message });
+      }
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/clean') {
+      if (!requireAuth(req, res)) return;
+      const { started, promise } = runCleanup();
+      if (!started || !promise) {
+        sendJson(res, 429, { status: 'skipped_cooldown', error: 'Cooldown actif (10s), réessaie dans un instant.' });
+        return;
+      }
+      const result = await promise;
+      sendJson(res, result.ok ? 200 : 500, result);
+      return;
+    }
+
+    sendJson(res, 404, { error: 'Not found' });
   });
 
   return server;

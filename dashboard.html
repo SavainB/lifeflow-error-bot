@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LifeFlow — Dashboard Discord</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --surface: #181b24;
+      --surface-2: #222633;
+      --border: #2e3446;
+      --text: #e6e9f2;
+      --muted: #98a2b8;
+      --accent: #5865f2;
+      --accent-hover: #4752c4;
+      --danger: #e74c3c;
+      --danger-hover: #c0392b;
+      --warn: #f39c12;
+      --success: #2ecc71;
+      --info: #3498db;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .hidden { display: none !important; }
+    .container { max-width: 1100px; margin: 0 auto; padding: 20px 16px 60px; }
+
+    /* Login */
+    .login-wrap {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .login-card {
+      width: 100%;
+      max-width: 380px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 28px;
+    }
+    .login-card h1 { margin: 0 0 8px; font-size: 20px; }
+    .login-card p { margin: 0 0 20px; color: var(--muted); font-size: 14px; }
+
+    /* Controls */
+    input, select, button {
+      font: inherit;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    input, select {
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 10px 12px;
+    }
+    button {
+      cursor: pointer;
+      padding: 9px 14px;
+      background: var(--surface-2);
+      color: var(--text);
+      font-weight: 600;
+      transition: background 0.15s ease, opacity 0.15s ease;
+    }
+    button:hover:not(:disabled) { background: #2c3142; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-danger { background: rgba(231, 76, 60, 0.15); border-color: rgba(231, 76, 60, 0.45); color: #ff7b6b; }
+    .btn-danger:hover:not(:disabled) { background: var(--danger); color: #fff; }
+
+    /* Header */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+    .brand h1 { margin: 0; font-size: 20px; }
+    .brand .meta { font-size: 12px; color: var(--muted); }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    /* Channel tabs & filters */
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+    .channel-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .filters { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; justify-content: flex-end; }
+    .filters input { min-width: 220px; }
+
+    /* Banner */
+    .banner {
+      padding: 10px 14px;
+      border-radius: 8px;
+      margin-bottom: 14px;
+      font-size: 14px;
+      border: 1px solid transparent;
+    }
+    .banner.error { background: rgba(231, 76, 60, 0.14); border-color: rgba(231, 76, 60, 0.4); color: #ff9488; }
+    .banner.success { background: rgba(46, 204, 113, 0.14); border-color: rgba(46, 204, 113, 0.4); color: #7ae8a8; }
+    .banner.info { background: rgba(52, 152, 219, 0.14); border-color: rgba(52, 152, 219, 0.4); color: #87c9f5; }
+
+    /* Cards */
+    .list { display: flex; flex-direction: column; gap: 12px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .card-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .badge-error { background: rgba(231, 76, 60, 0.2); color: #ff8b7e; }
+    .badge-warn { background: rgba(243, 156, 18, 0.2); color: #f8c471; }
+    .badge-success { background: rgba(46, 204, 113, 0.2); color: #7ae8a8; }
+    .badge-info { background: rgba(52, 152, 219, 0.2); color: #85c1e9; }
+    .chip {
+      font-size: 12px;
+      color: var(--muted);
+      background: var(--surface-2);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+    .card-title { font-weight: 700; font-size: 15px; margin-bottom: 6px; }
+    .card-body { font-size: 14px; white-space: pre-wrap; word-break: break-word; }
+    .card-footer {
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    details { margin-top: 8px; }
+    summary { cursor: pointer; color: var(--info); font-size: 13px; }
+    pre {
+      background: #0b0d12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      overflow-x: auto;
+      font-size: 12px;
+      margin: 8px 0 0;
+    }
+    .empty {
+      text-align: center;
+      padding: 40px 16px;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+    }
+  </style>
+</head>
+<body>
+  <!-- Écran de connexion -->
+  <div id="loginView" class="login-wrap hidden">
+    <form id="loginForm" class="login-card">
+      <h1>LifeFlow Dashboard</h1>
+      <p>Connecte-toi pour gérer les avis et erreurs Discord.</p>
+      <div id="loginError" class="banner error hidden"></div>
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <input id="passwordInput" type="password" placeholder="Mot de passe admin" autocomplete="current-password" required />
+        <button id="loginBtn" type="submit" class="btn-primary">Se connecter</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Dashboard principal -->
+  <div id="appView" class="container hidden">
+    <header>
+      <div class="brand">
+        <h1>LifeFlow — Gestion Discord</h1>
+        <div id="syncMeta" class="meta">Chargement...</div>
+      </div>
+      <div class="actions">
+        <button id="refreshBtn" class="btn-primary">Rafraîchir</button>
+        <button id="cleanBtn">Nettoyer doublons</button>
+        <button id="logoutBtn">Déconnexion</button>
+      </div>
+    </header>
+
+    <div id="statusBanner" class="banner hidden"></div>
+
+    <div class="toolbar">
+      <div id="channelTabs" class="channel-tabs"></div>
+      <div class="filters">
+        <select id="kindFilter">
+          <option value="all">Tous les types</option>
+          <option value="feedback">Avis utilisateurs</option>
+          <option value="error">Erreurs</option>
+          <option value="warn">Warnings</option>
+          <option value="other">Autres / Rapports</option>
+        </select>
+        <input id="searchInput" type="search" placeholder="Rechercher (message, version, contexte...)" />
+      </div>
+    </div>
+
+    <div id="messagesList" class="list"></div>
+  </div>
+
+  <script>
+    const state = {
+      channels: [],
+      activeChannelId: null,
+      messages: [],
+      fetchedAt: null,
+      fromCache: false,
+    };
+
+    const loginView = document.getElementById('loginView');
+    const appView = document.getElementById('appView');
+    const loginForm = document.getElementById('loginForm');
+    const loginError = document.getElementById('loginError');
+    const passwordInput = document.getElementById('passwordInput');
+    const statusBanner = document.getElementById('statusBanner');
+    const channelTabs = document.getElementById('channelTabs');
+    const messagesList = document.getElementById('messagesList');
+    const syncMeta = document.getElementById('syncMeta');
+    const kindFilter = document.getElementById('kindFilter');
+    const searchInput = document.getElementById('searchInput');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const cleanBtn = document.getElementById('cleanBtn');
+    const logoutBtn = document.getElementById('logoutBtn');
+
+    function showBanner(msg, type = 'info') {
+      if (!msg) {
+        statusBanner.className = 'banner hidden';
+        statusBanner.textContent = '';
+        return;
+      }
+      statusBanner.className = `banner ${type}`;
+      statusBanner.textContent = msg;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    async function apiFetch(url, options = {}) {
+      const res = await fetch(url, {
+        credentials: 'same-origin',
+        ...options,
+      });
+      if (res.status === 401) {
+        appView.classList.add('hidden');
+        loginView.classList.remove('hidden');
+        throw new Error('AUTH_REQUIRED');
+      }
+      return res;
+    }
+
+    async function loadChannels() {
+      const res = await apiFetch('/api/channels');
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erreur chargement salons');
+      state.channels = data.channels || [];
+      if (!state.activeChannelId) {
+        state.activeChannelId = data.defaultChannelId || (state.channels[0]?.id ?? null);
+      }
+      renderChannelTabs();
+    }
+
+    function renderChannelTabs() {
+      channelTabs.innerHTML = '';
+      for (const ch of state.channels) {
+        const btn = document.createElement('button');
+        btn.className = `tab-btn${ch.id === state.activeChannelId ? ' active' : ''}`;
+        btn.textContent = ch.isDefault ? `${ch.name} (Défaut)` : ch.name;
+        btn.onclick = () => selectChannel(ch.id);
+        channelTabs.appendChild(btn);
+      }
+    }
+
+    async function selectChannel(channelId) {
+      state.activeChannelId = channelId;
+      renderChannelTabs();
+      await loadMessages(false);
+    }
+
+    async function loadMessages(forceRefresh = false) {
+      if (!state.activeChannelId) {
+        messagesList.innerHTML = '<div class="empty">Aucun salon Discord configuré.</div>';
+        return;
+      }
+
+      refreshBtn.disabled = true;
+      showBanner(forceRefresh ? 'Synchronisation avec Discord...' : '');
+      try {
+        const res = forceRefresh
+          ? await apiFetch('/api/refresh', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ channelId: state.activeChannelId }),
+            })
+          : await apiFetch(`/api/messages?channelId=${encodeURIComponent(state.activeChannelId)}`);
+
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Erreur chargement messages');
+
+        state.messages = data.messages || [];
+        state.fetchedAt = data.fetchedAt;
+        state.fromCache = Boolean(data.fromCache);
+        renderMessages();
+        showBanner(forceRefresh ? 'Messages mis à jour depuis Discord.' : '', forceRefresh ? 'success' : 'info');
+      } catch (err) {
+        if (err.message !== 'AUTH_REQUIRED') {
+          showBanner(err.message, 'error');
+        }
+      } finally {
+        refreshBtn.disabled = false;
+      }
+    }
+
+    async function deleteMessage(channelId, messageId, btn) {
+      if (!confirm(`Supprimer définitivement le message Discord ${messageId} ?`)) return;
+
+      btn.disabled = true;
+      const originalText = btn.textContent;
+      btn.textContent = 'Suppression...';
+      showBanner('');
+
+      try {
+        const res = await apiFetch(
+          `/api/messages/${encodeURIComponent(channelId)}/${encodeURIComponent(messageId)}`,
+          { method: 'DELETE' }
+        );
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || 'Discord n’a pas confirmé la suppression.');
+        }
+
+        state.messages = state.messages.filter((m) => m.messageId !== messageId);
+        renderMessages();
+        showBanner(`Message ${messageId} supprimé sur Discord.`, 'success');
+      } catch (err) {
+        if (err.message !== 'AUTH_REQUIRED') {
+          showBanner(`Échec suppression : ${err.message}`, 'error');
+        }
+        btn.disabled = false;
+        btn.textContent = originalText;
+      }
+    }
+
+    function renderMessages() {
+      const kind = kindFilter.value;
+      const query = searchInput.value.trim().toLowerCase();
+
+      const filtered = state.messages.filter((m) => {
+        if (kind !== 'all') {
+          if (kind === 'warn' && m.severity !== 'warn') return false;
+          if (kind === 'error' && !(m.kind === 'error' && m.severity !== 'warn')) return false;
+          if (kind === 'feedback' && m.kind !== 'feedback') return false;
+          if (kind === 'other' && m.kind !== 'other' && m.kind !== 'report') return false;
+        }
+        if (query) {
+          const hay = `${m.title || ''} ${m.summary || ''} ${m.appVersion || ''} ${m.platform || ''} ${m.context || ''} ${m.installationId || ''}`.toLowerCase();
+          if (!hay.includes(query)) return false;
+        }
+        return true;
+      });
+
+      const dateStr = state.fetchedAt ? new Date(state.fetchedAt).toLocaleString('fr-FR') : 'N/A';
+      syncMeta.textContent = `${filtered.length} / ${state.messages.length} affichés • Source: ${state.fromCache ? 'RAM' : 'Discord'} (${dateStr})`;
+
+      if (filtered.length === 0) {
+        messagesList.innerHTML = '<div class="empty">Aucun message trouvé dans ce salon.</div>';
+        return;
+      }
+
+      messagesList.innerHTML = '';
+      for (const m of filtered) {
+        const card = document.createElement('div');
+        card.className = 'card';
+
+        const badgeClass =
+          m.severity === 'error'
+            ? 'badge-error'
+            : m.severity === 'warn'
+            ? 'badge-warn'
+            : m.severity === 'success'
+            ? 'badge-success'
+            : 'badge-info';
+
+        const badgeLabel =
+          m.kind === 'feedback'
+            ? m.feedbackType === 'bug'
+              ? 'Avis • Bug'
+              : m.feedbackType === 'feature'
+              ? 'Avis • Idée'
+              : 'Avis'
+            : m.kind === 'error'
+            ? m.severity === 'warn'
+              ? 'Warning'
+              : 'Erreur'
+            : m.kind === 'report'
+            ? 'Rapport'
+            : 'Message';
+
+        const ratingBadge = m.rating ? `<span class="chip">⭐ ${m.rating}/5</span>` : '';
+        const versionBadge = m.appVersion ? `<span class="chip">v${escapeHtml(m.appVersion)}</span>` : '';
+        const platformBadge = m.platform ? `<span class="chip">${escapeHtml(m.platform)}</span>` : '';
+        const fileBadge = m.fileLocation ? `<span class="chip">${escapeHtml(m.fileLocation)}</span>` : '';
+
+        let detailsHtml = '';
+        if (m.details && (m.details.stacktrace || m.details.extra || m.details.occurrences)) {
+          const stack = m.details.stacktrace ? `<pre>${escapeHtml(m.details.stacktrace)}</pre>` : '';
+          const extra = m.details.extra ? `<pre>${escapeHtml(m.details.extra)}</pre>` : '';
+          const occ = m.details.occurrences ? `<div>${escapeHtml(m.details.occurrences)} ${escapeHtml(m.details.period || '')}</div>` : '';
+          detailsHtml = `<details><summary>Voir détails techniques</summary>${occ}${stack}${extra}</details>`;
+        }
+
+        const timeLabel = m.timestamp ? new Date(m.timestamp).toLocaleString('fr-FR') : '';
+
+        card.innerHTML = `
+          <div class="card-top">
+            <div class="badges">
+              <span class="badge ${badgeClass}">${badgeLabel}</span>
+              ${ratingBadge}${versionBadge}${platformBadge}${fileBadge}
+            </div>
+            <button class="btn-danger">Supprimer</button>
+          </div>
+          <div class="card-title">${escapeHtml(m.title || '')}</div>
+          <div class="card-body">${escapeHtml(m.summary || '')}</div>
+          ${detailsHtml}
+          <div class="card-footer">
+            <span>Discord ID: <code>${escapeHtml(m.messageId)}</code>${m.installationId ? ` • Appareil: <code>${escapeHtml(m.installationId)}</code>` : ''}</span>
+            <span>${escapeHtml(timeLabel)}</span>
+          </div>
+        `;
+
+        const delBtn = card.querySelector('.btn-danger');
+        delBtn.onclick = () => deleteMessage(m.channelId, m.messageId, delBtn);
+        messagesList.appendChild(card);
+      }
+    }
+
+    loginForm.onsubmit = async (e) => {
+      e.preventDefault();
+      loginError.classList.add('hidden');
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ password: passwordInput.value }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        loginError.textContent = data.error || 'Connexion refusée';
+        loginError.classList.remove('hidden');
+        return;
+      }
+      passwordInput.value = '';
+      await bootApp();
+    };
+
+    logoutBtn.onclick = async () => {
+      await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
+      appView.classList.add('hidden');
+      loginView.classList.remove('hidden');
+    };
+
+    refreshBtn.onclick = () => loadMessages(true);
+    cleanBtn.onclick = async () => {
+      cleanBtn.disabled = true;
+      showBanner('Nettoyage des doublons en cours...');
+      try {
+        const res = await apiFetch('/api/clean', { method: 'POST' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Erreur nettoyage');
+        await loadMessages(true);
+        showBanner(`Nettoyage terminé (${data.stats?.deleted ?? 0} supprimé(s)).`, 'success');
+      } catch (err) {
+        if (err.message !== 'AUTH_REQUIRED') showBanner(err.message, 'error');
+      } finally {
+        cleanBtn.disabled = false;
+      }
+    };
+
+    kindFilter.onchange = renderMessages;
+    searchInput.oninput = renderMessages;
+
+    async function bootApp() {
+      try {
+        await loadChannels();
+        loginView.classList.add('hidden');
+        appView.classList.remove('hidden');
+        await loadMessages(false);
+      } catch (err) {
+        if (err.message !== 'AUTH_REQUIRED') {
+          loginView.classList.remove('hidden');
+          loginError.textContent = err.message;
+          loginError.classList.remove('hidden');
+        }
+      }
+    }
+
+    bootApp();
+  </script>
+</body>
+</html>

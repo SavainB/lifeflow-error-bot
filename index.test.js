@@ -9,6 +9,7 @@ const {
   upsertReportMessages,
   createBotServer,
 } = require('./index');
+const { parseDashboardMessage, pickDefaultChannelId } = require('./dashboardService');
 
 function makeLifeFlowMsg(
   id,
@@ -222,4 +223,204 @@ test('createBotServer enforces cooldown lock on /wake and exposes diagnostics on
   assert.equal(health.body.config.hasToken, true);
   assert.equal(health.body.config.channelsCount, 2);
   assert.equal(health.body.lastRun.status, 'ok');
+});
+
+test('parseDashboardMessage parses feedback embeds and preserves Discord IDs', () => {
+  const feedbackMsg = {
+    id: 'msg-fb-1',
+    timestamp: '2026-12-25T10:00:00.000Z',
+    embeds: [
+      {
+        title: '💡 Suggestion de Fonctionnalité (Idea)',
+        color: 0x3498db,
+        footer: { text: 'LifeFlow Feedback System' },
+        fields: [
+          { name: 'Évaluation', value: '⭐⭐⭐⭐☆ (4/5)' },
+          { name: 'Plateforme / Système', value: 'ios (v18.1)' },
+          { name: "Version de l'app", value: '1.3.7' },
+          { name: 'ID Appareil (copier pour répondre)', value: '`dev-99`' },
+          { name: 'Commentaire / Description', value: 'Ajouter un mode sombre AMOLED' },
+        ],
+      },
+    ],
+  };
+
+  const parsed = parseDashboardMessage(feedbackMsg, 'chan-feedback');
+  assert.equal(parsed.messageId, 'msg-fb-1');
+  assert.equal(parsed.channelId, 'chan-feedback');
+  assert.equal(parsed.kind, 'feedback');
+  assert.equal(parsed.feedbackType, 'feature');
+  assert.equal(parsed.rating, 4);
+  assert.equal(parsed.appVersion, '1.3.7');
+  assert.equal(parsed.installationId, 'dev-99');
+  assert.equal(parsed.summary, 'Ajouter un mode sombre AMOLED');
+});
+
+test('pickDefaultChannelId selects feedback channel by explicit ID or name', () => {
+  const channels = [
+    { id: 'c1', name: '#erreurs-app' },
+    { id: 'c2', name: '#avis-utilisateurs' },
+  ];
+  assert.equal(pickDefaultChannelId(channels), 'c2');
+  assert.equal(pickDefaultChannelId(channels, 'c1'), 'c1');
+});
+
+test('dashboard auth, default feedback channel, manual refresh and confirmed delete', async () => {
+  let deleteShouldFail = false;
+  let messagesInFeedback = [
+    {
+      id: 'fb-1',
+      timestamp: '2026-12-25T11:00:00.000Z',
+      embeds: [
+        {
+          title: '💬 Avis Général',
+          footer: { text: 'LifeFlow Feedback System' },
+          fields: [{ name: 'Commentaire / Description', value: 'Super app !' }],
+        },
+      ],
+    },
+  ];
+
+  const mockFetch = async (url, options = {}) => {
+    const method = (options.method || 'GET').toUpperCase();
+    if (url.endsWith('/channels/chan-err')) {
+      return { ok: true, status: 200, json: async () => ({ id: 'chan-err', name: 'erreurs' }) };
+    }
+    if (url.endsWith('/channels/chan-fb')) {
+      return { ok: true, status: 200, json: async () => ({ id: 'chan-fb', name: 'avis-users' }) };
+    }
+    if (method === 'GET' && url.includes('/channels/chan-fb/messages')) {
+      return { ok: true, status: 200, json: async () => messagesInFeedback };
+    }
+    if (method === 'DELETE' && url.includes('/channels/chan-fb/messages/fb-1')) {
+      if (deleteShouldFail) {
+        return { ok: false, status: 403 };
+      }
+      messagesInFeedback = messagesInFeedback.filter((m) => m.id !== 'fb-1');
+      return { ok: true, status: 204 };
+    }
+    return { ok: true, status: 200, json: async () => [] };
+  };
+
+  const { Readable } = require('node:stream');
+  const server = createBotServer({
+    token: 'bot-token',
+    channelIds: 'chan-err,chan-fb',
+    dashboardPassword: 'secret-password-123',
+    sessionSecret: 'test-session-secret',
+    fetchImpl: mockFetch,
+  });
+
+  const request = (method, url, { headers = {}, body = null } = {}) =>
+    new Promise((resolve) => {
+      const req = new Readable({
+        read() {
+          if (body !== null) {
+            this.push(typeof body === 'string' ? body : JSON.stringify(body));
+          }
+          this.push(null);
+        },
+      });
+      req.method = method;
+      req.url = url;
+      req.headers = headers;
+
+      let status = null;
+      let resHeaders = {};
+      let rawBody = '';
+      const res = {
+        writeHead(s, h = {}) {
+          status = s;
+          resHeaders = h;
+        },
+        end(chunk) {
+          rawBody += String(chunk || '');
+          resolve({
+            status,
+            headers: resHeaders,
+            json: () => JSON.parse(rawBody || '{}'),
+          });
+        },
+      };
+      server.emit('request', req, res);
+    });
+
+  // 1. Non authentifié -> 401
+  const unauth = await request('GET', '/api/messages');
+  assert.equal(unauth.status, 401);
+
+  // 2. Mauvais mot de passe -> 401
+  const badLogin = await request('POST', '/api/login', {
+    headers: { 'Content-Type': 'application/json' },
+    body: { password: 'wrong' },
+  });
+  assert.equal(badLogin.status, 401);
+
+  // 3. Bon mot de passe -> 200 + cookie HttpOnly
+  const goodLogin = await request('POST', '/api/login', {
+    headers: { 'Content-Type': 'application/json' },
+    body: { password: 'secret-password-123' },
+  });
+  assert.equal(goodLogin.status, 200);
+  const cookieHeader = goodLogin.headers['Set-Cookie'].split(';')[0];
+
+  // 4. GET /api/messages sans channelId charge le salon avis par défaut
+  const msgRes = await request('GET', '/api/messages', {
+    headers: { cookie: cookieHeader },
+  });
+  assert.equal(msgRes.status, 200);
+  const msgData = msgRes.json();
+  assert.equal(msgData.channelId, 'chan-fb');
+  assert.equal(msgData.messages.length, 1);
+  assert.equal(msgData.messages[0].messageId, 'fb-1');
+
+  // 5. Échec Discord lors de la suppression -> message conservé en RAM
+  deleteShouldFail = true;
+  const failDel = await request('DELETE', '/api/messages/chan-fb/fb-1', {
+    headers: { cookie: cookieHeader },
+  });
+  assert.equal(failDel.status, 403);
+
+  const stillCached = (
+    await request('GET', '/api/messages?channelId=chan-fb', {
+      headers: { cookie: cookieHeader },
+    })
+  ).json();
+  assert.equal(stillCached.messages.length, 1);
+
+  // 6. Suppression confirmée par Discord -> retiré de la RAM
+  deleteShouldFail = false;
+  const okDel = await request('DELETE', '/api/messages/chan-fb/fb-1', {
+    headers: { cookie: cookieHeader },
+  });
+  assert.equal(okDel.status, 200);
+
+  const afterDel = (
+    await request('GET', '/api/messages?channelId=chan-fb', {
+      headers: { cookie: cookieHeader },
+    })
+  ).json();
+  assert.equal(afterDel.messages.length, 0);
+
+  // 7. Rafraîchissement manuel récupère les nouveaux messages Discord
+  messagesInFeedback.push({
+    id: 'fb-2',
+    timestamp: '2026-12-25T12:00:00.000Z',
+    embeds: [
+      {
+        title: '🔴 Signalement de Bug',
+        footer: { text: 'LifeFlow Feedback System' },
+        fields: [{ name: 'Commentaire / Description', value: 'Nouveau retour' }],
+      },
+    ],
+  });
+  const refreshRes = await request('POST', '/api/refresh', {
+    headers: { cookie: cookieHeader, 'Content-Type': 'application/json' },
+    body: { channelId: 'chan-fb' },
+  });
+  assert.equal(refreshRes.status, 200);
+  const refreshed = refreshRes.json();
+  assert.equal(refreshed.fromCache, false);
+  assert.equal(refreshed.messages.length, 1);
+  assert.equal(refreshed.messages[0].messageId, 'fb-2');
 });
