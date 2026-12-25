@@ -453,6 +453,7 @@
         <div id="syncMeta" class="meta">Chargement...</div>
       </div>
       <div class="actions">
+        <button id="serverStatusBtn" class="btn-warn" title="Vérifier l'état du serveur et rafraîchir">● Vérification...</button>
         <button id="addNoteBtn" class="btn-success">+ Ajouter une note</button>
         <button id="refreshBtn" class="btn-primary">Rafraîchir</button>
         <button id="cleanBtn">Nettoyer doublons</button>
@@ -480,7 +481,7 @@
               <option value="feedback">Avis utilisateurs</option>
               <option value="error">Erreurs</option>
               <option value="warn">Warnings</option>
-              <option value="other">Autres / Rapports</option>
+              <option value="other">Autres</option>
             </select>
             <input id="searchInput" type="search" placeholder="Rechercher (message, version, contexte...)" />
           </div>
@@ -630,6 +631,7 @@
       editingMessageId: null,
       cleanPreviewItems: [],
       versionTarget: '',
+      versionMode: 'version', // 'version' | 'warn'
     };
 
     const loginView = document.getElementById('loginView');
@@ -643,6 +645,7 @@
     const syncMeta = document.getElementById('syncMeta');
     const kindFilter = document.getElementById('kindFilter');
     const searchInput = document.getElementById('searchInput');
+    const serverStatusBtn = document.getElementById('serverStatusBtn');
     const refreshBtn = document.getElementById('refreshBtn');
     const cleanBtn = document.getElementById('cleanBtn');
     const deleteVersionBtn = document.getElementById('deleteVersionBtn');
@@ -951,6 +954,9 @@
       }
 
       const filtered = state.messages.filter((m) => {
+        if (m.kind === 'report') {
+          return false;
+        }
         if (state.selectedUserId && m.installationId !== state.selectedUserId) {
           return false;
         }
@@ -958,7 +964,7 @@
           if (kind === 'warn' && m.severity !== 'warn') return false;
           if (kind === 'error' && !(m.kind === 'error' && m.severity !== 'warn')) return false;
           if (kind === 'feedback' && m.kind !== 'feedback') return false;
-          if (kind === 'other' && m.kind !== 'other' && m.kind !== 'report') return false;
+          if (kind === 'other' && m.kind !== 'other') return false;
         }
         if (query) {
           const hay = `${m.title || ''} ${m.summary || ''} ${m.appVersion || ''} ${m.platform || ''} ${m.context || ''} ${m.installationId || ''}`.toLowerCase();
@@ -1264,40 +1270,51 @@
 
     // --- Modale Suppression par version ---
     function updateVersionPreviewList() {
+      const isWarnMode = state.versionMode === 'warn';
       const ver = versionManualInput.value.replace(/^v/i, '').trim();
       state.versionTarget = ver;
 
       versionPills.querySelectorAll('button').forEach((b) => {
-        b.classList.toggle('active', b.dataset.version === ver);
+        const isActive = isWarnMode
+          ? b.dataset.mode === 'warn'
+          : b.dataset.version === ver;
+        b.classList.toggle('active', isActive);
       });
 
       versionPreviewList.innerHTML = '';
-      if (!ver) {
-        versionPreviewInfo.textContent = 'Choisis ou saisis une version pour prévisualiser les messages.';
+      if (!isWarnMode && !ver) {
+        versionPreviewInfo.textContent = 'Choisis une version ou console.warn pour prévisualiser les messages.';
         confirmVersionDeleteBtn.disabled = true;
         confirmVersionDeleteBtn.textContent = 'Supprimer la sélection (0)';
         return;
       }
 
-      const matches = state.messages.filter(
-        (m) => String(m.appVersion || '').replace(/^v/i, '').trim() === ver
-      );
+      const matches = isWarnMode
+        ? state.messages.filter((m) => m.severity === 'warn')
+        : state.messages.filter(
+            (m) => String(m.appVersion || '').replace(/^v/i, '').trim() === ver
+          );
 
       if (matches.length === 0) {
-        versionPreviewInfo.textContent = `Aucun message trouvé pour la version v${ver}.`;
+        versionPreviewInfo.textContent = isWarnMode
+          ? 'Aucun message console.warn trouvé dans ce salon.'
+          : `Aucun message trouvé pour la version v${ver}.`;
         confirmVersionDeleteBtn.disabled = true;
         confirmVersionDeleteBtn.textContent = 'Supprimer la sélection (0)';
         return;
       }
 
-      versionPreviewInfo.textContent = `${matches.length} message(s) trouvé(s) pour v${ver}. Décoche ceux à conserver :`;
+      versionPreviewInfo.textContent = isWarnMode
+        ? `${matches.length} message(s) console.warn trouvé(s). Décoche ceux à conserver :`
+        : `${matches.length} message(s) trouvé(s) pour v${ver}. Décoche ceux à conserver :`;
       for (const m of matches) {
         const row = document.createElement('label');
         row.className = 'preview-item';
+        const verTag = isWarnMode && m.appVersion ? ` <span class="panel-muted">(v${escapeHtml(m.appVersion)})</span>` : '';
         row.innerHTML = `
           <input type="checkbox" checked value="${escapeHtml(m.messageId)}" />
           <div>
-            <div><strong>${escapeHtml(m.title || 'Message')}</strong></div>
+            <div><strong>${escapeHtml(m.title || 'Message')}</strong>${verTag}</div>
             <div class="panel-muted">${escapeHtml(String(m.summary || '').slice(0, 140))}</div>
           </div>
         `;
@@ -1315,8 +1332,25 @@
 
     function openVersionModal() {
       const stats = computeLocalStats(state.messages);
+      const warnCount = state.messages.filter((m) => m.severity === 'warn').length;
+      state.versionMode = 'version';
       versionPills.innerHTML = '';
-      if (stats.versions.length === 0) {
+
+      if (warnCount > 0) {
+        const warnBtn = document.createElement('button');
+        warnBtn.type = 'button';
+        warnBtn.className = 'btn-sm version-pill';
+        warnBtn.dataset.mode = 'warn';
+        warnBtn.textContent = `⚠️ console.warn (${warnCount})`;
+        warnBtn.onclick = () => {
+          state.versionMode = 'warn';
+          versionManualInput.value = '';
+          updateVersionPreviewList();
+        };
+        versionPills.appendChild(warnBtn);
+      }
+
+      if (stats.versions.length === 0 && warnCount === 0) {
         versionPills.innerHTML = '<span class="panel-muted">Aucune version détectée.</span>';
       } else {
         for (const v of stats.versions) {
@@ -1326,6 +1360,7 @@
           btn.dataset.version = v.version;
           btn.textContent = `v${v.version} (${v.count})`;
           btn.onclick = () => {
+            state.versionMode = 'version';
             versionManualInput.value = v.version;
             updateVersionPreviewList();
           };
@@ -1337,7 +1372,10 @@
       versionModal.classList.remove('hidden');
     }
 
-    versionManualInput.oninput = updateVersionPreviewList;
+    versionManualInput.oninput = () => {
+      state.versionMode = 'version';
+      updateVersionPreviewList();
+    };
     document.getElementById('closeVersionModalBtn').onclick = () => versionModal.classList.add('hidden');
     document.getElementById('cancelVersionBtn').onclick = () => versionModal.classList.add('hidden');
     confirmVersionDeleteBtn.onclick = async () => {
@@ -1352,7 +1390,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             channelId: state.activeChannelId,
-            version: state.versionTarget,
+            version: state.versionMode === 'warn' ? null : state.versionTarget,
             messageIds: selectedIds,
           }),
         });
@@ -1360,7 +1398,10 @@
         if (!res.ok) throw new Error(data.error || 'Erreur suppression par version');
         versionModal.classList.add('hidden');
         await loadMessages(true);
-        showBanner(`${data.deletedCount ?? selectedIds.length} message(s) de la version v${state.versionTarget} supprimé(s).`, 'success');
+        const targetLabel = state.versionMode === 'warn'
+          ? 'console.warn'
+          : `de la version v${state.versionTarget}`;
+        showBanner(`${data.deletedCount ?? selectedIds.length} message(s) ${targetLabel} supprimé(s).`, 'success');
       } catch (err) {
         if (err.message !== 'AUTH_REQUIRED') showBanner(err.message, 'error');
         updateVersionConfirmCount();
@@ -1447,13 +1488,53 @@
       loginView.classList.remove('hidden');
     };
 
+    async function checkServerStatus({ wake = false } = {}) {
+      if (wake) {
+        serverStatusBtn.disabled = true;
+        serverStatusBtn.className = 'btn-warn';
+        serverStatusBtn.textContent = '● Réveil / rafraîchissement...';
+      }
+
+      const controller = new AbortController();
+      const timeoutMs = wake ? 15000 : 5000;
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+      try {
+        const res = await fetch('/health', { cache: 'no-store', signal: controller.signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        serverStatusBtn.className = 'btn-success';
+        serverStatusBtn.textContent = '● Serveur en ligne';
+        if (wake && !appView.classList.contains('hidden')) {
+          await loadMessages(true);
+        }
+      } catch {
+        serverStatusBtn.className = 'btn-danger';
+        serverStatusBtn.textContent = '● Serveur éteint';
+        if (wake) {
+          showBanner('Serveur injoignable ou en cours de réveil. Réessaie dans quelques secondes.', 'error');
+        }
+      } finally {
+        clearTimeout(timer);
+        serverStatusBtn.disabled = false;
+      }
+    }
+
+    serverStatusBtn.onclick = () => checkServerStatus({ wake: true });
     refreshBtn.onclick = () => loadMessages(true);
     cleanBtn.onclick = openCleanModal;
     deleteVersionBtn.onclick = openVersionModal;
     kindFilter.onchange = renderMessages;
     searchInput.oninput = renderMessages;
 
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) checkServerStatus();
+    });
+    setInterval(() => {
+      if (!document.hidden) checkServerStatus();
+    }, 20000);
+
     async function bootApp() {
+      checkServerStatus();
       try {
         await loadChannels();
         loginView.classList.add('hidden');
