@@ -12,7 +12,11 @@ const {
   buildSessionCookie,
   readJsonBody,
 } = require('./auth');
-const { createDashboardManager } = require('./dashboardService');
+const {
+  createDashboardManager,
+  computeChannelStats,
+  buildFeedbackEmbed,
+} = require('./dashboardService');
 
 const DISCORD_API_BASE = 'https://discord.com/api/v10';
 const LIFEFLOW_FOOTER_PREFIX = 'LifeFlow ErrorTracking';
@@ -510,6 +514,7 @@ function createBotServer({
     token,
     channelIds: parseChannelIds(channelIds),
     feedbackChannelId,
+    reportChannelId,
     discordRequest,
     fetchImpl,
   });
@@ -698,7 +703,9 @@ function createBotServer({
           return;
         }
         const data = await dashboard.fetchChannelMessages(requestedId, { forceRefresh: false });
-        sendJson(res, 200, data);
+        const stats = computeChannelStats(data.messages);
+        const latestReport = stats.latestReport || (await dashboard.fetchLatestReport(requestedId));
+        sendJson(res, 200, { ...data, stats, latestReport });
       } catch (err) {
         sendJson(res, err.status || 500, { error: err.message });
       }
@@ -718,9 +725,74 @@ function createBotServer({
           return;
         }
         const data = await dashboard.fetchChannelMessages(requestedId, { forceRefresh: true });
-        sendJson(res, 200, data);
+        const stats = computeChannelStats(data.messages);
+        const latestReport = stats.latestReport || (await dashboard.fetchLatestReport(requestedId));
+        sendJson(res, 200, { ...data, stats, latestReport });
       } catch (err) {
         sendJson(res, err.status || 500, { error: err.message });
+      }
+      return;
+    }
+
+    if (method === 'GET' && pathname === '/api/latest-report') {
+      if (!requireAuth(req, res)) return;
+      try {
+        const preferredId = urlObj.searchParams.get('channelId');
+        const latestReport = await dashboard.fetchLatestReport(preferredId);
+        sendJson(res, 200, { latestReport });
+      } catch (err) {
+        sendJson(res, 500, { error: err.message });
+      }
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/messages') {
+      if (!requireAuth(req, res)) return;
+      try {
+        const body = await readJsonBody(req);
+        const channels = await dashboard.ensureChannelMetadata();
+        const defaultCh = channels.find((c) => c.isDefault) || channels[0] || null;
+        const targetChannelId = body.channelId || (defaultCh && defaultCh.id);
+        if (!targetChannelId) {
+          sendJson(res, 400, { error: 'Aucun salon Discord configuré' });
+          return;
+        }
+        const payload = body.content
+          ? { content: String(body.content) }
+          : {
+              embeds: [
+                buildFeedbackEmbed({
+                  type: body.feedbackType || body.type || 'general',
+                  rating: body.rating,
+                  platform: body.platform,
+                  appVersion: body.appVersion,
+                  installationId: body.installationId,
+                  comment: body.comment,
+                }),
+              ],
+            };
+        const result = await dashboard.createMessage(targetChannelId, payload);
+        sendJson(res, result.ok ? 201 : result.status || 500, result);
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: err.message });
+      }
+      return;
+    }
+
+    if (method === 'PUT' && pathname.startsWith('/api/messages/')) {
+      if (!requireAuth(req, res)) return;
+      const parts = pathname.slice('/api/messages/'.length).split('/').filter(Boolean);
+      if (parts.length !== 2) {
+        sendJson(res, 400, { error: 'Format attendu : /api/messages/:channelId/:messageId' });
+        return;
+      }
+      const [targetChannelId, targetMessageId] = parts.map(decodeURIComponent);
+      try {
+        const body = await readJsonBody(req);
+        const result = await dashboard.replaceMessage(targetChannelId, targetMessageId, body);
+        sendJson(res, result.ok ? 200 : result.status || 500, result);
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: err.message });
       }
       return;
     }
@@ -742,8 +814,117 @@ function createBotServer({
       return;
     }
 
+    if (method === 'POST' && pathname === '/api/clean/preview') {
+      if (!requireAuth(req, res)) return;
+      try {
+        const body = await readJsonBody(req).catch(() => ({}));
+        if (!token) {
+          sendJson(res, 500, { error: 'Missing DISCORD_BOT_TOKEN' });
+          return;
+        }
+        const targetIds = body.channelId
+          ? [String(body.channelId)]
+          : parseChannelIds(channelIds);
+        const headers = { Authorization: `Bot ${token}` };
+        const previewItems = [];
+
+        for (const chId of targetIds) {
+          const listUrl = `${DISCORD_API_BASE}/channels/${chId}/messages?limit=100`;
+          const listRes = await discordRequest(listUrl, { method: 'GET', headers }, fetchImpl);
+          if (!listRes.ok) {
+            sendJson(res, listRes.status || 502, {
+              error: `Discord GET messages failed (${listRes.status})`,
+            });
+            return;
+          }
+          const rawMessages = await listRes.json();
+          const { itemsToDelete } = findDeletableMessages(rawMessages, { currentVersion });
+          for (const item of itemsToDelete) {
+            const rawMatch = Array.isArray(rawMessages)
+              ? rawMessages.find((m) => m.id === item.id)
+              : null;
+            previewItems.push({
+              ...item,
+              channelId: chId,
+              timestamp: rawMatch ? rawMatch.timestamp : null,
+            });
+          }
+        }
+
+        sendJson(res, 200, { ok: true, items: previewItems });
+      } catch (err) {
+        sendJson(res, 500, { ok: false, error: err.message });
+      }
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/delete-by-version') {
+      if (!requireAuth(req, res)) return;
+      try {
+        const body = await readJsonBody(req);
+        const targetChannelId = body.channelId ? String(body.channelId) : '';
+        if (!targetChannelId) {
+          sendJson(res, 400, { ok: false, error: 'channelId requis' });
+          return;
+        }
+
+        let targetMessageIds = Array.isArray(body.messageIds) ? body.messageIds : null;
+        if (!targetMessageIds && body.version) {
+          const targetVer = String(body.version).replace(/^v/i, '').trim();
+          const data = await dashboard.fetchChannelMessages(targetChannelId, { forceRefresh: false });
+          targetMessageIds = data.messages
+            .filter((m) => String(m.appVersion || '').replace(/^v/i, '').trim() === targetVer)
+            .map((m) => m.messageId);
+        }
+
+        if (!targetMessageIds || targetMessageIds.length === 0) {
+          sendJson(res, 200, { ok: true, deletedCount: 0, deletedIds: [], failed: [] });
+          return;
+        }
+
+        const result = await dashboard.deleteMessagesBatch(targetChannelId, targetMessageIds, {
+          delayMs,
+        });
+        sendJson(res, 200, result);
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: err.message });
+      }
+      return;
+    }
+
     if (method === 'POST' && pathname === '/api/clean') {
       if (!requireAuth(req, res)) return;
+      const body = await readJsonBody(req).catch(() => ({}));
+      if (body && Array.isArray(body.messageIds) && body.channelId) {
+        if (body.messageIds.length === 0) {
+          sendJson(res, 200, { ok: true, stats: { deleted: 0 } });
+          return;
+        }
+        const batchRes = await dashboard.deleteMessagesBatch(body.channelId, body.messageIds, {
+          delayMs,
+        });
+        if (batchRes.deletedIds.length > 0 && Array.isArray(body.items)) {
+          const deletedSet = new Set(batchRes.deletedIds);
+          const deletedItems = body.items.filter((it) => deletedSet.has(it.id));
+          if (deletedItems.length > 0) {
+            await upsertReportMessages({
+              token,
+              reportChannelId: reportChannelId || body.channelId,
+              existingMessages: null,
+              deletedItems,
+              fetchImpl,
+            }).catch(() => {});
+          }
+        }
+        sendJson(res, 200, {
+          ok: batchRes.ok,
+          stats: { deleted: batchRes.deletedCount },
+          deletedIds: batchRes.deletedIds,
+          failed: batchRes.failed,
+        });
+        return;
+      }
+
       const { started, promise } = runCleanup();
       if (!started || !promise) {
         sendJson(res, 429, { status: 'skipped_cooldown', error: 'Cooldown actif (10s), réessaie dans un instant.' });

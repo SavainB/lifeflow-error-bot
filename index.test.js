@@ -9,7 +9,12 @@ const {
   upsertReportMessages,
   createBotServer,
 } = require('./index');
-const { parseDashboardMessage, pickDefaultChannelId } = require('./dashboardService');
+const {
+  parseDashboardMessage,
+  pickDefaultChannelId,
+  computeChannelStats,
+  buildFeedbackEmbed,
+} = require('./dashboardService');
 
 function makeLifeFlowMsg(
   id,
@@ -423,4 +428,194 @@ test('dashboard auth, default feedback channel, manual refresh and confirmed del
   assert.equal(refreshed.fromCache, false);
   assert.equal(refreshed.messages.length, 1);
   assert.equal(refreshed.messages[0].messageId, 'fb-2');
+});
+
+test('computeChannelStats counts unique users for errors/warnings and all messages', () => {
+  const parsed = [
+    {
+      messageId: '1',
+      channelId: 'c1',
+      kind: 'error',
+      severity: 'error',
+      installationId: 'user-A',
+      appVersion: '1.4.0',
+    },
+    {
+      messageId: '2',
+      channelId: 'c1',
+      kind: 'error',
+      severity: 'warn',
+      installationId: 'user-A',
+      appVersion: '1.4.0',
+    },
+    {
+      messageId: '3',
+      channelId: 'c1',
+      kind: 'error',
+      severity: 'error',
+      installationId: 'user-B',
+      appVersion: '1.3.9',
+    },
+    {
+      messageId: '4',
+      channelId: 'c1',
+      kind: 'feedback',
+      severity: 'info',
+      installationId: 'user-C',
+      appVersion: '1.4.0',
+    },
+    {
+      messageId: '5',
+      channelId: 'c1',
+      kind: 'report',
+      title: '🧹 Rapport (1/10)',
+      summary: '1. [doublon | v1.3.8 | Sync] Timeout',
+      timestamp: '2026-12-25T10:00:00.000Z',
+    },
+  ];
+
+  const stats = computeChannelStats(parsed);
+  assert.equal(stats.errorUniqueUsersCount, 2);
+  assert.equal(stats.allUniqueUsersCount, 3);
+  assert.equal(stats.errorUsers[0].id, 'user-A');
+  assert.equal(stats.errorUsers[0].count, 2);
+  assert.equal(stats.versions[0].version, '1.4.0');
+  assert.equal(stats.versions[0].count, 3);
+  assert.equal(stats.latestReport.messageId, '5');
+});
+
+test('buildFeedbackEmbed matches LifeFlow Feedback System format', () => {
+  const embed = buildFeedbackEmbed({
+    type: 'feature',
+    rating: 5,
+    platform: 'ios (v18)',
+    appVersion: '1.4.0',
+    installationId: 'inst-99',
+    comment: 'Super idée',
+  });
+  assert.equal(embed.title, '💡 Suggestion de Fonctionnalité (Idea)');
+  assert.equal(embed.color, 0x3498db);
+  assert.equal(embed.footer.text, 'LifeFlow Feedback System');
+  assert.ok(embed.fields.some((f) => f.name === 'Évaluation' && f.value.includes('(5/5)')));
+  assert.ok(embed.fields.some((f) => f.name === 'ID Appareil (copier pour répondre)' && f.value === '`inst-99`'));
+});
+
+test('dashboard API supports clean preview, selective clean, delete-by-version, create and edit note', async (t) => {
+  const messagesInErr = [
+    makeLifeFlowMsg('e1', 'Auth', 'Token expired', { version: '1.3.9' }),
+    makeLifeFlowMsg('e2', 'Auth', 'Token expired', { version: '1.3.9' }),
+    makeLifeFlowMsg('e3', 'Sync', 'Timeout', { version: '1.3.8' }),
+  ];
+  const deletedCalls = [];
+  let createdSeq = 1;
+
+  const mockFetch = async (url, options = {}) => {
+    const method = (options.method || 'GET').toUpperCase();
+    if (url.endsWith('/channels/chan-err') && method === 'GET') {
+      return { ok: true, status: 200, json: async () => ({ id: 'chan-err', name: 'erreurs' }) };
+    }
+    if (url.includes('/channels/chan-err/messages?') && method === 'GET') {
+      return { ok: true, status: 200, json: async () => [...messagesInErr] };
+    }
+    if (url.endsWith('/channels/chan-err/messages') && method === 'POST') {
+      const body = JSON.parse(options.body);
+      const newMsg = {
+        id: `new-${createdSeq++}`,
+        timestamp: '2026-12-25T16:00:00.000Z',
+        ...body,
+      };
+      messagesInErr.unshift(newMsg);
+      return { ok: true, status: 201, json: async () => newMsg };
+    }
+    if (url.includes('/channels/chan-err/messages/') && method === 'DELETE') {
+      const id = url.split('/').pop();
+      deletedCalls.push(id);
+      const idx = messagesInErr.findIndex((m) => m.id === id);
+      if (idx !== -1) messagesInErr.splice(idx, 1);
+      return { ok: true, status: 200, json: async () => ({}) };
+    }
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+
+  const server = createBotServer({
+    token: 'bot-token',
+    channelIds: 'chan-err',
+    dashboardPassword: 'secret',
+    sessionSecret: 'secret-key',
+    delayMs: 0,
+    fetchImpl: mockFetch,
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const port = server.address().port;
+
+  const request = async (method, path, { headers = {}, body } = {}) => {
+    const res = await fetch(`http://127.0.0.1:${port}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    return { status: res.status, headers: res.headers, json: () => JSON.parse(text) };
+  };
+
+  const loginRes = await request('POST', '/api/login', {
+    headers: { 'Content-Type': 'application/json' },
+    body: { password: 'secret' },
+  });
+  const cookie = loginRes.headers.get('set-cookie').split(';')[0];
+
+  // 1. Clean preview returns duplicate e2 without deleting
+  const previewRes = await request('POST', '/api/clean/preview', {
+    headers: { cookie, 'Content-Type': 'application/json' },
+    body: { channelId: 'chan-err' },
+  });
+  assert.equal(previewRes.status, 200);
+  assert.deepEqual(previewRes.json().items.map((i) => i.id), ['e2']);
+  assert.equal(deletedCalls.length, 0);
+
+  // 2. Selective clean deletes only selected e2
+  const cleanRes = await request('POST', '/api/clean', {
+    headers: { cookie, 'Content-Type': 'application/json' },
+    body: { channelId: 'chan-err', messageIds: ['e2'] },
+  });
+  assert.equal(cleanRes.status, 200);
+  assert.deepEqual(cleanRes.json().deletedIds, ['e2']);
+
+  // 3. Delete by version 1.3.8 deletes e3
+  const verRes = await request('POST', '/api/delete-by-version', {
+    headers: { cookie, 'Content-Type': 'application/json' },
+    body: { channelId: 'chan-err', version: '1.3.8' },
+  });
+  assert.equal(verRes.status, 200);
+  assert.deepEqual(verRes.json().deletedIds, ['e3']);
+
+  // 4. Create feedback note
+  const createRes = await request('POST', '/api/messages', {
+    headers: { cookie, 'Content-Type': 'application/json' },
+    body: {
+      channelId: 'chan-err',
+      feedbackType: 'bug',
+      appVersion: '1.4.0',
+      comment: 'Bug créé depuis dashboard',
+    },
+  });
+  assert.equal(createRes.status, 201);
+  const createdId = createRes.json().message.messageId;
+  assert.equal(createRes.json().message.kind, 'feedback');
+
+  // 5. Edit note (creates new note + deletes old one)
+  const editRes = await request('PUT', `/api/messages/chan-err/${createdId}`, {
+    headers: { cookie, 'Content-Type': 'application/json' },
+    body: {
+      feedbackType: 'feature',
+      appVersion: '1.4.1',
+      comment: 'Note modifiée',
+    },
+  });
+  assert.equal(editRes.status, 200);
+  assert.equal(editRes.json().deletedId, createdId);
+  assert.equal(editRes.json().created.feedbackType, 'feature');
+  assert.equal(editRes.json().created.summary, 'Note modifiée');
 });

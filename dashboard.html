@@ -29,7 +29,7 @@
       line-height: 1.5;
     }
     .hidden { display: none !important; }
-    .container { max-width: 1100px; margin: 0 auto; padding: 20px 16px 60px; }
+    .container { max-width: 1540px; margin: 0 auto; padding: 20px 16px 60px; }
 
     /* Login */
     .login-wrap {
@@ -51,30 +51,37 @@
     .login-card p { margin: 0 0 20px; color: var(--muted); font-size: 14px; }
 
     /* Controls */
-    input, select, button {
+    input, select, textarea, button {
       font: inherit;
       border-radius: 8px;
       border: 1px solid var(--border);
     }
-    input, select {
+    input, select, textarea {
       background: var(--surface-2);
       color: var(--text);
-      padding: 10px 12px;
+      padding: 9px 12px;
     }
+    textarea { resize: vertical; min-height: 84px; }
     button {
       cursor: pointer;
-      padding: 9px 14px;
+      padding: 8px 13px;
       background: var(--surface-2);
       color: var(--text);
       font-weight: 600;
-      transition: background 0.15s ease, opacity 0.15s ease;
+      font-size: 13px;
+      transition: background 0.15s ease, opacity 0.15s ease, border-color 0.15s ease;
     }
     button:hover:not(:disabled) { background: #2c3142; }
     button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-sm { padding: 4px 9px; font-size: 12px; }
     .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
     .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-success { background: rgba(46, 204, 113, 0.18); border-color: rgba(46, 204, 113, 0.45); color: #7ae8a8; }
+    .btn-success:hover:not(:disabled) { background: #27ae60; color: #fff; }
     .btn-danger { background: rgba(231, 76, 60, 0.15); border-color: rgba(231, 76, 60, 0.45); color: #ff7b6b; }
     .btn-danger:hover:not(:disabled) { background: var(--danger); color: #fff; }
+    .btn-warn { background: rgba(243, 156, 18, 0.15); border-color: rgba(243, 156, 18, 0.45); color: #f8c471; }
+    .btn-warn:hover:not(:disabled) { background: #d68910; color: #fff; }
 
     /* Header */
     header {
@@ -91,6 +98,135 @@
     .brand .meta { font-size: 12px; color: var(--muted); }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
+    /* 3-column layout */
+    .dashboard-grid {
+      display: grid;
+      grid-template-columns: 300px minmax(0, 1fr) 340px;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 1180px) {
+      .dashboard-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .side-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      position: sticky;
+      top: 16px;
+    }
+    @media (max-width: 1180px) {
+      .side-panel { position: static; }
+    }
+    .panel-title {
+      margin: 0 0 12px;
+      font-size: 15px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .panel-muted { font-size: 12px; color: var(--muted); }
+
+    /* Report panel */
+    .report-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-size: 13px;
+    }
+    .report-title { font-weight: 700; margin-bottom: 4px; color: #85c1e9; }
+    .report-date { font-size: 11px; color: var(--muted); margin-bottom: 8px; }
+    .report-lines {
+      margin: 0;
+      padding-left: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12px;
+      word-break: break-word;
+    }
+
+    /* Stats panel */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .kpi-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .kpi-value { font-size: 22px; font-weight: 800; line-height: 1.2; }
+    .kpi-label { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .stats-tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .stats-tabs button { flex: 1; padding: 6px 8px; font-size: 12px; }
+    .stats-tabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .user-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 460px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .user-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 9px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .user-row:hover { border-color: var(--accent); }
+    .user-row.active {
+      border-color: var(--accent);
+      background: rgba(88, 101, 242, 0.18);
+    }
+    .user-id {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+      min-width: 0;
+    }
+    .user-meta {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+    .count-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(231, 76, 60, 0.18);
+      color: #ff9488;
+    }
+    .count-pill.all {
+      background: rgba(52, 152, 219, 0.18);
+      color: #85c1e9;
+    }
+
     /* Channel tabs & filters */
     .toolbar {
       display: flex;
@@ -98,7 +234,7 @@
       gap: 10px;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
     .channel-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
     .tab-btn.active {
@@ -107,7 +243,19 @@
       color: #fff;
     }
     .filters { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; justify-content: flex-end; }
-    .filters input { min-width: 220px; }
+    .filters input { min-width: 200px; }
+    .active-filter-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(88, 101, 242, 0.14);
+      border: 1px solid rgba(88, 101, 242, 0.45);
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin-bottom: 12px;
+      font-size: 13px;
+    }
 
     /* Banner */
     .banner {
@@ -137,6 +285,7 @@
       gap: 8px;
       margin-bottom: 8px;
     }
+    .card-actions { display: flex; gap: 6px; align-items: center; }
     .badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .badge {
       font-size: 11px;
@@ -188,6 +337,98 @@
       border: 1px dashed var(--border);
       border-radius: 10px;
     }
+
+    /* Inline edit form */
+    .inline-edit {
+      margin-top: 10px;
+      padding: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .form-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 8px;
+    }
+    .form-field { display: flex; flex-direction: column; gap: 4px; }
+    .form-field label { font-size: 11px; color: var(--muted); font-weight: 600; }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 7, 12, 0.78);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 1000;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 660px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .modal-header h2 { margin: 0; font-size: 18px; }
+    .modal-footer {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+    .preview-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 360px;
+      overflow-y: auto;
+    }
+    .preview-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 13px;
+    }
+    .preview-item input[type="checkbox"] {
+      margin-top: 3px;
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+    }
+    .version-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .version-pill.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
   </style>
 </head>
 <body>
@@ -212,29 +453,167 @@
         <div id="syncMeta" class="meta">Chargement...</div>
       </div>
       <div class="actions">
+        <button id="addNoteBtn" class="btn-success">+ Ajouter une note</button>
         <button id="refreshBtn" class="btn-primary">Rafraîchir</button>
         <button id="cleanBtn">Nettoyer doublons</button>
+        <button id="deleteVersionBtn" class="btn-warn">Supprimer par version</button>
         <button id="logoutBtn">Déconnexion</button>
       </div>
     </header>
 
     <div id="statusBanner" class="banner hidden"></div>
 
-    <div class="toolbar">
-      <div id="channelTabs" class="channel-tabs"></div>
-      <div class="filters">
-        <select id="kindFilter">
-          <option value="all">Tous les types</option>
-          <option value="feedback">Avis utilisateurs</option>
-          <option value="error">Erreurs</option>
-          <option value="warn">Warnings</option>
-          <option value="other">Autres / Rapports</option>
-        </select>
-        <input id="searchInput" type="search" placeholder="Rechercher (message, version, contexte...)" />
+    <div class="dashboard-grid">
+      <!-- Colonne gauche : Dernier rapport -->
+      <aside id="reportPanel" class="side-panel">
+        <h2 class="panel-title">🧹 Dernier rapport</h2>
+        <div id="reportContent" class="panel-muted">Chargement...</div>
+      </aside>
+
+      <!-- Colonne centrale : Index des messages -->
+      <main>
+        <div class="toolbar">
+          <div id="channelTabs" class="channel-tabs"></div>
+          <div class="filters">
+            <select id="kindFilter">
+              <option value="all">Tous les types</option>
+              <option value="feedback">Avis utilisateurs</option>
+              <option value="error">Erreurs</option>
+              <option value="warn">Warnings</option>
+              <option value="other">Autres / Rapports</option>
+            </select>
+            <input id="searchInput" type="search" placeholder="Rechercher (message, version, contexte...)" />
+          </div>
+        </div>
+
+        <div id="activeUserBar" class="active-filter-bar hidden">
+          <span id="activeUserLabel"></span>
+          <button id="clearUserFilterBtn" class="btn-sm">Effacer le filtre</button>
+        </div>
+
+        <div id="messagesList" class="list"></div>
+      </main>
+
+      <!-- Colonne droite : Statistiques Utilisateurs -->
+      <aside id="statsPanel" class="side-panel">
+        <h2 class="panel-title">
+          <span>👥 Utilisateurs distincts</span>
+          <span id="missingIdBadge" class="panel-muted"></span>
+        </h2>
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div id="kpiErrorUsers" class="kpi-value">0</div>
+            <div class="kpi-label">IDs (Erreurs / Warn)</div>
+          </div>
+          <div class="kpi-card">
+            <div id="kpiAllUsers" class="kpi-value">0</div>
+            <div class="kpi-label">IDs (Total salon)</div>
+          </div>
+        </div>
+        <div class="stats-tabs">
+          <button id="tabAllUsers" class="active">Tout le salon</button>
+          <button id="tabErrorUsers">Erreurs / Warn</button>
+        </div>
+        <div id="usersList" class="user-list"></div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Modale Nettoyage intelligent -->
+  <div id="cleanModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>🧹 Aperçu du nettoyage</h2>
+        <button id="closeCleanModalBtn" class="btn-sm">Fermer</button>
+      </div>
+      <div id="cleanPreviewInfo" class="panel-muted"></div>
+      <div style="display:flex;gap:8px;">
+        <button id="cleanSelectAllBtn" class="btn-sm">Tout cocher</button>
+        <button id="cleanUnselectAllBtn" class="btn-sm">Tout décocher</button>
+      </div>
+      <div id="cleanPreviewList" class="preview-list"></div>
+      <div class="modal-footer">
+        <button id="cancelCleanBtn">Annuler</button>
+        <button id="confirmCleanBtn" class="btn-danger">Confirmer la suppression (0)</button>
       </div>
     </div>
+  </div>
 
-    <div id="messagesList" class="list"></div>
+  <!-- Modale Suppression par version -->
+  <div id="versionModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>🗑️ Supprimer par version</h2>
+        <button id="closeVersionModalBtn" class="btn-sm">Fermer</button>
+      </div>
+      <div class="form-field">
+        <label>Versions détectées dans le salon</label>
+        <div id="versionPills" class="version-pills"></div>
+      </div>
+      <div class="form-field">
+        <label for="versionManualInput">Ou saisir une version manuellement (ex: 1.3.7)</label>
+        <input id="versionManualInput" type="text" placeholder="1.3.7" />
+      </div>
+      <div id="versionPreviewInfo" class="panel-muted"></div>
+      <div id="versionPreviewList" class="preview-list"></div>
+      <div class="modal-footer">
+        <button id="cancelVersionBtn">Annuler</button>
+        <button id="confirmVersionDeleteBtn" class="btn-danger" disabled>Supprimer la sélection (0)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modale Ajouter une note -->
+  <div id="addNoteModal" class="modal-backdrop hidden">
+    <form id="addNoteForm" class="modal-card">
+      <div class="modal-header">
+        <h2>📝 Ajouter une note (LifeFlow Feedback)</h2>
+        <button type="button" id="closeAddNoteModalBtn" class="btn-sm">Fermer</button>
+      </div>
+      <div class="form-row">
+        <div class="form-field">
+          <label for="addType">Type de note</label>
+          <select id="addType">
+            <option value="bug">🔴 Bug</option>
+            <option value="feature">💡 Suggestion (Idée)</option>
+            <option value="general">💬 Avis Général</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label for="addRating">Évaluation (optionnelle)</label>
+          <select id="addRating">
+            <option value="">Aucune</option>
+            <option value="5">⭐⭐⭐⭐⭐ (5/5)</option>
+            <option value="4">⭐⭐⭐⭐☆ (4/5)</option>
+            <option value="3">⭐⭐⭐☆☆ (3/5)</option>
+            <option value="2">⭐⭐☆☆☆ (2/5)</option>
+            <option value="1">⭐☆☆☆☆ (1/5)</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-field">
+          <label for="addVersion">Version de l'app</label>
+          <input id="addVersion" type="text" placeholder="1.4.0" />
+        </div>
+        <div class="form-field">
+          <label for="addPlatform">Plateforme</label>
+          <input id="addPlatform" type="text" value="Dashboard Admin" />
+        </div>
+        <div class="form-field">
+          <label for="addInstallId">ID Appareil (optionnel)</label>
+          <input id="addInstallId" type="text" placeholder="dashboard-admin" />
+        </div>
+      </div>
+      <div class="form-field">
+        <label for="addComment">Commentaire / Description</label>
+        <textarea id="addComment" required placeholder="Décris le bug, la suggestion ou la note..."></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="cancelAddNoteBtn">Annuler</button>
+        <button type="submit" id="submitAddNoteBtn" class="btn-success">Publier sur Discord</button>
+      </div>
+    </form>
   </div>
 
   <script>
@@ -242,8 +621,15 @@
       channels: [],
       activeChannelId: null,
       messages: [],
+      stats: null,
+      latestReport: null,
       fetchedAt: null,
       fromCache: false,
+      selectedUserId: null,
+      statsTab: 'all', // 'all' | 'error'
+      editingMessageId: null,
+      cleanPreviewItems: [],
+      versionTarget: '',
     };
 
     const loginView = document.getElementById('loginView');
@@ -259,7 +645,36 @@
     const searchInput = document.getElementById('searchInput');
     const refreshBtn = document.getElementById('refreshBtn');
     const cleanBtn = document.getElementById('cleanBtn');
+    const deleteVersionBtn = document.getElementById('deleteVersionBtn');
+    const addNoteBtn = document.getElementById('addNoteBtn');
     const logoutBtn = document.getElementById('logoutBtn');
+
+    const reportContent = document.getElementById('reportContent');
+    const kpiErrorUsers = document.getElementById('kpiErrorUsers');
+    const kpiAllUsers = document.getElementById('kpiAllUsers');
+    const missingIdBadge = document.getElementById('missingIdBadge');
+    const tabAllUsers = document.getElementById('tabAllUsers');
+    const tabErrorUsers = document.getElementById('tabErrorUsers');
+    const usersList = document.getElementById('usersList');
+    const activeUserBar = document.getElementById('activeUserBar');
+    const activeUserLabel = document.getElementById('activeUserLabel');
+    const clearUserFilterBtn = document.getElementById('clearUserFilterBtn');
+
+    // Modals
+    const cleanModal = document.getElementById('cleanModal');
+    const cleanPreviewInfo = document.getElementById('cleanPreviewInfo');
+    const cleanPreviewList = document.getElementById('cleanPreviewList');
+    const confirmCleanBtn = document.getElementById('confirmCleanBtn');
+
+    const versionModal = document.getElementById('versionModal');
+    const versionPills = document.getElementById('versionPills');
+    const versionManualInput = document.getElementById('versionManualInput');
+    const versionPreviewInfo = document.getElementById('versionPreviewInfo');
+    const versionPreviewList = document.getElementById('versionPreviewList');
+    const confirmVersionDeleteBtn = document.getElementById('confirmVersionDeleteBtn');
+
+    const addNoteModal = document.getElementById('addNoteModal');
+    const addNoteForm = document.getElementById('addNoteForm');
 
     function showBanner(msg, type = 'info') {
       if (!msg) {
@@ -277,6 +692,54 @@
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
+    }
+
+    function computeLocalStats(messages) {
+      const list = Array.isArray(messages) ? messages : [];
+      const allMap = new Map();
+      const errMap = new Map();
+      const verMap = new Map();
+      let missingIdCount = 0;
+
+      for (const m of list) {
+        if (!m) continue;
+        if (m.appVersion) {
+          verMap.set(m.appVersion, (verMap.get(m.appVersion) || 0) + 1);
+        }
+        const uid = m.installationId ? String(m.installationId).trim() : '';
+        if (!uid) {
+          if (m.kind === 'error' || m.kind === 'feedback') missingIdCount += 1;
+          continue;
+        }
+        if (!allMap.has(uid)) {
+          allMap.set(uid, { id: uid, totalCount: 0, errorCount: 0, warnCount: 0, feedbackCount: 0 });
+        }
+        const a = allMap.get(uid);
+        a.totalCount += 1;
+        if (m.kind === 'error') {
+          if (m.severity === 'warn') a.warnCount += 1;
+          else a.errorCount += 1;
+          if (!errMap.has(uid)) errMap.set(uid, { id: uid, count: 0, errorCount: 0, warnCount: 0 });
+          const e = errMap.get(uid);
+          e.count += 1;
+          if (m.severity === 'warn') e.warnCount += 1;
+          else e.errorCount += 1;
+        } else if (m.kind === 'feedback') {
+          a.feedbackCount += 1;
+        }
+      }
+
+      const allUsers = Array.from(allMap.values()).sort((a, b) => b.totalCount - a.totalCount || a.id.localeCompare(b.id));
+      const errorUsers = Array.from(errMap.values()).sort((a, b) => b.count - a.count || a.id.localeCompare(b.id));
+      const versions = Array.from(verMap.entries()).map(([version, count]) => ({ version, count }));
+      return {
+        errorUniqueUsersCount: errorUsers.length,
+        errorUsers,
+        allUniqueUsersCount: allUsers.length,
+        allUsers,
+        missingIdCount,
+        versions,
+      };
     }
 
     async function apiFetch(url, options = {}) {
@@ -316,6 +779,8 @@
 
     async function selectChannel(channelId) {
       state.activeChannelId = channelId;
+      state.selectedUserId = null;
+      state.editingMessageId = null;
       renderChannelTabs();
       await loadMessages(false);
     }
@@ -341,9 +806,11 @@
         if (!res.ok) throw new Error(data.error || 'Erreur chargement messages');
 
         state.messages = data.messages || [];
+        state.stats = data.stats || computeLocalStats(state.messages);
+        state.latestReport = data.latestReport || null;
         state.fetchedAt = data.fetchedAt;
         state.fromCache = Boolean(data.fromCache);
-        renderMessages();
+        renderAll();
         showBanner(forceRefresh ? 'Messages mis à jour depuis Discord.' : '', forceRefresh ? 'success' : 'info');
       } catch (err) {
         if (err.message !== 'AUTH_REQUIRED') {
@@ -352,6 +819,94 @@
       } finally {
         refreshBtn.disabled = false;
       }
+    }
+
+    function renderReportPanel() {
+      const r = state.latestReport;
+      if (!r) {
+        reportContent.innerHTML = '<div class="report-box"><div class="panel-muted">Aucun rapport ErrorBot détecté pour le moment.</div></div>';
+        return;
+      }
+      const dateStr = r.timestamp ? new Date(r.timestamp).toLocaleString('fr-FR') : '';
+      const lines = String(r.summary || '')
+        .split('\n')
+        .map((l) => l.replace(/^\d+\.\s*/, '').trim())
+        .filter(Boolean);
+
+      const linesHtml = lines.length
+        ? `<ol class="report-lines">${lines.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ol>`
+        : `<div class="panel-muted">${escapeHtml(r.summary || '(Vide)')}</div>`;
+
+      reportContent.innerHTML = `
+        <div class="report-box">
+          <div class="report-title">${escapeHtml(r.title || 'Rapport ErrorBot')}</div>
+          <div class="report-date">${escapeHtml(dateStr)}</div>
+          ${linesHtml}
+        </div>
+      `;
+    }
+
+    function renderStatsPanel() {
+      const stats = computeLocalStats(state.messages);
+      state.stats = stats;
+
+      kpiErrorUsers.textContent = String(stats.errorUniqueUsersCount);
+      kpiAllUsers.textContent = String(stats.allUniqueUsersCount);
+      missingIdBadge.textContent = stats.missingIdCount > 0 ? `${stats.missingIdCount} sans ID` : '';
+
+      tabAllUsers.classList.toggle('active', state.statsTab === 'all');
+      tabErrorUsers.classList.toggle('active', state.statsTab === 'error');
+
+      const list = state.statsTab === 'error' ? stats.errorUsers : stats.allUsers;
+      if (!list || list.length === 0) {
+        usersList.innerHTML = '<div class="panel-muted">Aucun ID appareil détecté.</div>';
+        return;
+      }
+
+      usersList.innerHTML = '';
+      for (const u of list) {
+        const row = document.createElement('div');
+        row.className = `user-row${state.selectedUserId === u.id ? ' active' : ''}`;
+        const countText =
+          state.statsTab === 'error'
+            ? `${u.count} err`
+            : `${u.totalCount} msg`;
+        const pillClass = state.statsTab === 'error' ? 'count-pill' : 'count-pill all';
+
+        row.innerHTML = `
+          <span class="user-id" title="${escapeHtml(u.id)}">${escapeHtml(u.id)}</span>
+          <div class="user-meta">
+            <span class="${pillClass}">${escapeHtml(countText)}</span>
+            <button class="btn-sm copy-id-btn" title="Copier l'ID">Copier</button>
+          </div>
+        `;
+
+        const copyBtn = row.querySelector('.copy-id-btn');
+        copyBtn.onclick = async (e) => {
+          e.stopPropagation();
+          try {
+            await navigator.clipboard.writeText(u.id);
+            copyBtn.textContent = 'Copié !';
+            setTimeout(() => { copyBtn.textContent = 'Copier'; }, 1200);
+          } catch {
+            showBanner(`ID : ${u.id}`, 'info');
+          }
+        };
+
+        row.onclick = () => {
+          state.selectedUserId = state.selectedUserId === u.id ? null : u.id;
+          renderStatsPanel();
+          renderMessages();
+        };
+
+        usersList.appendChild(row);
+      }
+    }
+
+    function renderAll() {
+      renderReportPanel();
+      renderStatsPanel();
+      renderMessages();
     }
 
     async function deleteMessage(channelId, messageId, btn) {
@@ -373,7 +928,7 @@
         }
 
         state.messages = state.messages.filter((m) => m.messageId !== messageId);
-        renderMessages();
+        renderAll();
         showBanner(`Message ${messageId} supprimé sur Discord.`, 'success');
       } catch (err) {
         if (err.message !== 'AUTH_REQUIRED') {
@@ -388,7 +943,17 @@
       const kind = kindFilter.value;
       const query = searchInput.value.trim().toLowerCase();
 
+      if (state.selectedUserId) {
+        activeUserBar.classList.remove('hidden');
+        activeUserLabel.innerHTML = `Filtre utilisateur actif : <code>${escapeHtml(state.selectedUserId)}</code>`;
+      } else {
+        activeUserBar.classList.add('hidden');
+      }
+
       const filtered = state.messages.filter((m) => {
+        if (state.selectedUserId && m.installationId !== state.selectedUserId) {
+          return false;
+        }
         if (kind !== 'all') {
           if (kind === 'warn' && m.severity !== 'warn') return false;
           if (kind === 'error' && !(m.kind === 'error' && m.severity !== 'warn')) return false;
@@ -453,6 +1018,85 @@
         }
 
         const timeLabel = m.timestamp ? new Date(m.timestamp).toLocaleString('fr-FR') : '';
+        const isEditing = state.editingMessageId === m.messageId;
+
+        let editHtml = '';
+        if (isEditing) {
+          if (m.kind === 'feedback') {
+            editHtml = `
+              <form class="inline-edit" data-msg-id="${escapeHtml(m.messageId)}">
+                <div class="form-row">
+                  <div class="form-field">
+                    <label>Type</label>
+                    <select name="feedbackType">
+                      <option value="bug" ${m.feedbackType === 'bug' ? 'selected' : ''}>🔴 Bug</option>
+                      <option value="feature" ${m.feedbackType === 'feature' ? 'selected' : ''}>💡 Suggestion</option>
+                      <option value="general" ${m.feedbackType === 'general' ? 'selected' : ''}>💬 Avis Général</option>
+                    </select>
+                  </div>
+                  <div class="form-field">
+                    <label>Évaluation</label>
+                    <select name="rating">
+                      <option value="" ${!m.rating ? 'selected' : ''}>Aucune</option>
+                      ${[5, 4, 3, 2, 1].map((r) => `<option value="${r}" ${m.rating === r ? 'selected' : ''}>${r}/5</option>`).join('')}
+                    </select>
+                  </div>
+                </div>
+                <div class="form-row">
+                  <div class="form-field">
+                    <label>Version</label>
+                    <input name="appVersion" type="text" value="${escapeHtml(m.appVersion || '')}" />
+                  </div>
+                  <div class="form-field">
+                    <label>Plateforme</label>
+                    <input name="platform" type="text" value="${escapeHtml(m.platform || '')}" />
+                  </div>
+                  <div class="form-field">
+                    <label>ID Appareil</label>
+                    <input name="installationId" type="text" value="${escapeHtml(m.installationId || '')}" />
+                  </div>
+                </div>
+                <div class="form-field">
+                  <label>Commentaire / Description</label>
+                  <textarea name="comment">${escapeHtml(m.summary || '')}</textarea>
+                </div>
+                <div style="display:flex;justify-content:flex-end;gap:8px;">
+                  <button type="button" class="btn-sm cancel-edit-btn">Annuler</button>
+                  <button type="submit" class="btn-sm btn-success">Confirmer la modification</button>
+                </div>
+              </form>
+            `;
+          } else {
+            editHtml = `
+              <form class="inline-edit" data-msg-id="${escapeHtml(m.messageId)}">
+                ${m.kind === 'error' ? `
+                  <div class="form-row">
+                    <div class="form-field">
+                      <label>Contexte</label>
+                      <input name="context" type="text" value="${escapeHtml(m.context || '')}" />
+                    </div>
+                    <div class="form-field">
+                      <label>Version</label>
+                      <input name="appVersion" type="text" value="${escapeHtml(m.appVersion || '')}" />
+                    </div>
+                    <div class="form-field">
+                      <label>ID Appareil</label>
+                      <input name="installationId" type="text" value="${escapeHtml(m.installationId || '')}" />
+                    </div>
+                  </div>
+                ` : ''}
+                <div class="form-field">
+                  <label>Contenu du message</label>
+                  <textarea name="comment">${escapeHtml(m.summary || m.rawContent || '')}</textarea>
+                </div>
+                <div style="display:flex;justify-content:flex-end;gap:8px;">
+                  <button type="button" class="btn-sm cancel-edit-btn">Annuler</button>
+                  <button type="submit" class="btn-sm btn-success">Confirmer la modification</button>
+                </div>
+              </form>
+            `;
+          }
+        }
 
         card.innerHTML = `
           <div class="card-top">
@@ -460,22 +1104,323 @@
               <span class="badge ${badgeClass}">${badgeLabel}</span>
               ${ratingBadge}${versionBadge}${platformBadge}${fileBadge}
             </div>
-            <button class="btn-danger">Supprimer</button>
+            <div class="card-actions">
+              ${m.kind !== 'report' ? '<button class="btn-sm edit-btn">Modifier</button>' : ''}
+              <button class="btn-sm btn-danger del-btn">Supprimer</button>
+            </div>
           </div>
           <div class="card-title">${escapeHtml(m.title || '')}</div>
           <div class="card-body">${escapeHtml(m.summary || '')}</div>
           ${detailsHtml}
+          ${editHtml}
           <div class="card-footer">
             <span>Discord ID: <code>${escapeHtml(m.messageId)}</code>${m.installationId ? ` • Appareil: <code>${escapeHtml(m.installationId)}</code>` : ''}</span>
             <span>${escapeHtml(timeLabel)}</span>
           </div>
         `;
 
-        const delBtn = card.querySelector('.btn-danger');
+        const delBtn = card.querySelector('.del-btn');
         delBtn.onclick = () => deleteMessage(m.channelId, m.messageId, delBtn);
+
+        const editBtn = card.querySelector('.edit-btn');
+        if (editBtn) {
+          editBtn.onclick = () => {
+            state.editingMessageId = isEditing ? null : m.messageId;
+            renderMessages();
+          };
+        }
+
+        const editForm = card.querySelector('.inline-edit');
+        if (editForm) {
+          editForm.querySelector('.cancel-edit-btn').onclick = () => {
+            state.editingMessageId = null;
+            renderMessages();
+          };
+          editForm.onsubmit = async (e) => {
+            e.preventDefault();
+            const submitBtn = editForm.querySelector('button[type="submit"]');
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Enregistrement...';
+            const fd = new FormData(editForm);
+            const payload = Object.fromEntries(fd.entries());
+            try {
+              const res = await apiFetch(
+                `/api/messages/${encodeURIComponent(m.channelId)}/${encodeURIComponent(m.messageId)}`,
+                {
+                  method: 'PUT',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(payload),
+                }
+              );
+              const data = await res.json();
+              if (!res.ok || !data.ok) {
+                throw new Error(data.error || 'Erreur lors de la modification');
+              }
+              state.editingMessageId = null;
+              await loadMessages(true);
+              showBanner('Note modifiée (nouvelle note créée et ancienne supprimée sur Discord).', 'success');
+            } catch (err) {
+              if (err.message !== 'AUTH_REQUIRED') {
+                showBanner(`Échec modification : ${err.message}`, 'error');
+              }
+              submitBtn.disabled = false;
+              submitBtn.textContent = 'Confirmer la modification';
+            }
+          };
+        }
+
         messagesList.appendChild(card);
       }
     }
+
+    // --- Modale Nettoyage intelligent ---
+    function updateCleanConfirmCount() {
+      const checked = cleanPreviewList.querySelectorAll('input[type="checkbox"]:checked').length;
+      confirmCleanBtn.textContent = `Confirmer la suppression (${checked})`;
+      confirmCleanBtn.disabled = checked === 0;
+    }
+
+    async function openCleanModal() {
+      if (!state.activeChannelId) return;
+      cleanModal.classList.remove('hidden');
+      cleanPreviewInfo.textContent = 'Analyse des messages Discord en cours...';
+      cleanPreviewList.innerHTML = '';
+      confirmCleanBtn.disabled = true;
+
+      try {
+        const res = await apiFetch('/api/clean/preview', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ channelId: state.activeChannelId }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Erreur prévisualisation');
+
+        state.cleanPreviewItems = data.items || [];
+        if (state.cleanPreviewItems.length === 0) {
+          cleanPreviewInfo.textContent = 'Aucun doublon ni version obsolète (<= N - 2) détecté dans ce salon.';
+          updateCleanConfirmCount();
+          return;
+        }
+
+        cleanPreviewInfo.textContent = `${state.cleanPreviewItems.length} note(s) proposée(s) au nettoyage. Décoche celles que tu veux conserver :`;
+        for (const item of state.cleanPreviewItems) {
+          const row = document.createElement('label');
+          row.className = 'preview-item';
+          row.innerHTML = `
+            <input type="checkbox" checked value="${escapeHtml(item.id)}" />
+            <div>
+              <div><strong>[${escapeHtml(item.reason)}]</strong> v${escapeHtml(item.version || '?')} • <code>${escapeHtml(item.context || 'General')}</code></div>
+              <div class="panel-muted">${escapeHtml(String(item.errorMessage || '').slice(0, 160))}</div>
+            </div>
+          `;
+          row.querySelector('input').onchange = updateCleanConfirmCount;
+          cleanPreviewList.appendChild(row);
+        }
+        updateCleanConfirmCount();
+      } catch (err) {
+        if (err.message !== 'AUTH_REQUIRED') {
+          cleanPreviewInfo.textContent = `Erreur : ${err.message}`;
+        }
+      }
+    }
+
+    document.getElementById('closeCleanModalBtn').onclick = () => cleanModal.classList.add('hidden');
+    document.getElementById('cancelCleanBtn').onclick = () => cleanModal.classList.add('hidden');
+    document.getElementById('cleanSelectAllBtn').onclick = () => {
+      cleanPreviewList.querySelectorAll('input[type="checkbox"]').forEach((cb) => { cb.checked = true; });
+      updateCleanConfirmCount();
+    };
+    document.getElementById('cleanUnselectAllBtn').onclick = () => {
+      cleanPreviewList.querySelectorAll('input[type="checkbox"]').forEach((cb) => { cb.checked = false; });
+      updateCleanConfirmCount();
+    };
+    confirmCleanBtn.onclick = async () => {
+      const selectedIds = Array.from(cleanPreviewList.querySelectorAll('input[type="checkbox"]:checked')).map((cb) => cb.value);
+      if (selectedIds.length === 0) return;
+
+      confirmCleanBtn.disabled = true;
+      confirmCleanBtn.textContent = 'Suppression...';
+      try {
+        const res = await apiFetch('/api/clean', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            channelId: state.activeChannelId,
+            messageIds: selectedIds,
+            items: state.cleanPreviewItems,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Erreur nettoyage');
+        cleanModal.classList.add('hidden');
+        await loadMessages(true);
+        showBanner(`Nettoyage terminé (${data.stats?.deleted ?? selectedIds.length} supprimé(s)).`, 'success');
+      } catch (err) {
+        if (err.message !== 'AUTH_REQUIRED') showBanner(err.message, 'error');
+        updateCleanConfirmCount();
+      }
+    };
+
+    // --- Modale Suppression par version ---
+    function updateVersionPreviewList() {
+      const ver = versionManualInput.value.replace(/^v/i, '').trim();
+      state.versionTarget = ver;
+
+      versionPills.querySelectorAll('button').forEach((b) => {
+        b.classList.toggle('active', b.dataset.version === ver);
+      });
+
+      versionPreviewList.innerHTML = '';
+      if (!ver) {
+        versionPreviewInfo.textContent = 'Choisis ou saisis une version pour prévisualiser les messages.';
+        confirmVersionDeleteBtn.disabled = true;
+        confirmVersionDeleteBtn.textContent = 'Supprimer la sélection (0)';
+        return;
+      }
+
+      const matches = state.messages.filter(
+        (m) => String(m.appVersion || '').replace(/^v/i, '').trim() === ver
+      );
+
+      if (matches.length === 0) {
+        versionPreviewInfo.textContent = `Aucun message trouvé pour la version v${ver}.`;
+        confirmVersionDeleteBtn.disabled = true;
+        confirmVersionDeleteBtn.textContent = 'Supprimer la sélection (0)';
+        return;
+      }
+
+      versionPreviewInfo.textContent = `${matches.length} message(s) trouvé(s) pour v${ver}. Décoche ceux à conserver :`;
+      for (const m of matches) {
+        const row = document.createElement('label');
+        row.className = 'preview-item';
+        row.innerHTML = `
+          <input type="checkbox" checked value="${escapeHtml(m.messageId)}" />
+          <div>
+            <div><strong>${escapeHtml(m.title || 'Message')}</strong></div>
+            <div class="panel-muted">${escapeHtml(String(m.summary || '').slice(0, 140))}</div>
+          </div>
+        `;
+        row.querySelector('input').onchange = updateVersionConfirmCount;
+        versionPreviewList.appendChild(row);
+      }
+      updateVersionConfirmCount();
+    }
+
+    function updateVersionConfirmCount() {
+      const checked = versionPreviewList.querySelectorAll('input[type="checkbox"]:checked').length;
+      confirmVersionDeleteBtn.textContent = `Supprimer la sélection (${checked})`;
+      confirmVersionDeleteBtn.disabled = checked === 0;
+    }
+
+    function openVersionModal() {
+      const stats = computeLocalStats(state.messages);
+      versionPills.innerHTML = '';
+      if (stats.versions.length === 0) {
+        versionPills.innerHTML = '<span class="panel-muted">Aucune version détectée.</span>';
+      } else {
+        for (const v of stats.versions) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn-sm version-pill';
+          btn.dataset.version = v.version;
+          btn.textContent = `v${v.version} (${v.count})`;
+          btn.onclick = () => {
+            versionManualInput.value = v.version;
+            updateVersionPreviewList();
+          };
+          versionPills.appendChild(btn);
+        }
+      }
+      versionManualInput.value = '';
+      updateVersionPreviewList();
+      versionModal.classList.remove('hidden');
+    }
+
+    versionManualInput.oninput = updateVersionPreviewList;
+    document.getElementById('closeVersionModalBtn').onclick = () => versionModal.classList.add('hidden');
+    document.getElementById('cancelVersionBtn').onclick = () => versionModal.classList.add('hidden');
+    confirmVersionDeleteBtn.onclick = async () => {
+      const selectedIds = Array.from(versionPreviewList.querySelectorAll('input[type="checkbox"]:checked')).map((cb) => cb.value);
+      if (selectedIds.length === 0) return;
+
+      confirmVersionDeleteBtn.disabled = true;
+      confirmVersionDeleteBtn.textContent = 'Suppression...';
+      try {
+        const res = await apiFetch('/api/delete-by-version', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            channelId: state.activeChannelId,
+            version: state.versionTarget,
+            messageIds: selectedIds,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Erreur suppression par version');
+        versionModal.classList.add('hidden');
+        await loadMessages(true);
+        showBanner(`${data.deletedCount ?? selectedIds.length} message(s) de la version v${state.versionTarget} supprimé(s).`, 'success');
+      } catch (err) {
+        if (err.message !== 'AUTH_REQUIRED') showBanner(err.message, 'error');
+        updateVersionConfirmCount();
+      }
+    };
+
+    // --- Modale Ajouter une note ---
+    addNoteBtn.onclick = () => {
+      addNoteModal.classList.remove('hidden');
+    };
+    document.getElementById('closeAddNoteModalBtn').onclick = () => addNoteModal.classList.add('hidden');
+    document.getElementById('cancelAddNoteBtn').onclick = () => addNoteModal.classList.add('hidden');
+    addNoteForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const submitBtn = document.getElementById('submitAddNoteBtn');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Publication...';
+      try {
+        const res = await apiFetch('/api/messages', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            channelId: state.activeChannelId,
+            feedbackType: document.getElementById('addType').value,
+            rating: document.getElementById('addRating').value || null,
+            appVersion: document.getElementById('addVersion').value.trim(),
+            platform: document.getElementById('addPlatform').value.trim(),
+            installationId: document.getElementById('addInstallId').value.trim(),
+            comment: document.getElementById('addComment').value.trim(),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Erreur création note');
+        addNoteForm.reset();
+        document.getElementById('addPlatform').value = 'Dashboard Admin';
+        addNoteModal.classList.add('hidden');
+        await loadMessages(true);
+        showBanner('Note publiée sur Discord avec le format LifeFlow Feedback.', 'success');
+      } catch (err) {
+        if (err.message !== 'AUTH_REQUIRED') showBanner(err.message, 'error');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Publier sur Discord';
+      }
+    };
+
+    // --- Events généraux ---
+    tabAllUsers.onclick = () => {
+      state.statsTab = 'all';
+      renderStatsPanel();
+    };
+    tabErrorUsers.onclick = () => {
+      state.statsTab = 'error';
+      renderStatsPanel();
+    };
+    clearUserFilterBtn.onclick = () => {
+      state.selectedUserId = null;
+      renderStatsPanel();
+      renderMessages();
+    };
 
     loginForm.onsubmit = async (e) => {
       e.preventDefault();
@@ -503,22 +1448,8 @@
     };
 
     refreshBtn.onclick = () => loadMessages(true);
-    cleanBtn.onclick = async () => {
-      cleanBtn.disabled = true;
-      showBanner('Nettoyage des doublons en cours...');
-      try {
-        const res = await apiFetch('/api/clean', { method: 'POST' });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Erreur nettoyage');
-        await loadMessages(true);
-        showBanner(`Nettoyage terminé (${data.stats?.deleted ?? 0} supprimé(s)).`, 'success');
-      } catch (err) {
-        if (err.message !== 'AUTH_REQUIRED') showBanner(err.message, 'error');
-      } finally {
-        cleanBtn.disabled = false;
-      }
-    };
-
+    cleanBtn.onclick = openCleanModal;
+    deleteVersionBtn.onclick = openVersionModal;
     kindFilter.onchange = renderMessages;
     searchInput.oninput = renderMessages;
 
